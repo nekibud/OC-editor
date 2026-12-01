@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useMemo, useCallback } from 'react'
+import { useState, useMemo, useCallback, useEffect } from 'react'
 import { withTouchFeedback } from '@/lib/animation'
 import {
   Plus,
@@ -8,6 +8,7 @@ import {
   Search,
   Pencil,
   Trash2,
+  GripVertical,
 } from 'lucide-react'
 import type { Event } from '@/types'
 import { formatEventTime, formatRelativeTime, sortEvents } from '../utils'
@@ -42,11 +43,57 @@ import { MobileFab } from '@/components/layout/MobileFab'
 import { OcavExportButton } from '@/components/shared/OcavExportButton'
 import { toast } from 'sonner'
 import { exportEventsOcav } from '@/lib/ocav'
+import { getActiveWorldId, WORLD_CHANGED_EVENT } from '@/lib/world-scope'
+
+type EventSortKey = SortKey | 'manual'
+
+const MANUAL_ORDER_KEY = 'oc-event-manual-order'
+
+function manualOrderKey(): string {
+  return `${MANUAL_ORDER_KEY}:${getActiveWorldId() ?? 'legacy'}`
+}
+
+function readManualOrder(): number[] {
+  if (typeof window === 'undefined') return []
+  try {
+    const raw = window.localStorage.getItem(manualOrderKey())
+    return raw ? (JSON.parse(raw) as number[]) : []
+  } catch {
+    return []
+  }
+}
+
+function writeManualOrder(order: number[]): void {
+  window.localStorage.setItem(manualOrderKey(), JSON.stringify(order))
+}
+
+function startEventReorder(
+  event: React.PointerEvent<HTMLElement>,
+  fromId: number,
+  onReorder?: (fromId: number, toId: number) => void,
+): void {
+  if (!onReorder) return
+  event.preventDefault()
+  event.stopPropagation()
+  const startX = event.clientX
+  const startY = event.clientY
+  const up = (upEvent: PointerEvent): void => {
+    const moved = Math.hypot(upEvent.clientX - startX, upEvent.clientY - startY) > 4
+    if (moved) {
+      const target = document.elementFromPoint(upEvent.clientX, upEvent.clientY)?.closest<HTMLElement>('[data-event-id]')
+      const toId = Number(target?.dataset.eventId)
+      if (Number.isFinite(toId) && toId > 0 && toId !== fromId) onReorder(fromId, toId)
+    }
+    window.removeEventListener('pointerup', up)
+  }
+  window.addEventListener('pointerup', up)
+}
 
 const SORT_OPTIONS: SortOption[] = [
   { label: '按事件时间', value: 'time' },
   { label: '按编辑时间', value: 'updatedAt' },
   { label: '按创建时间', value: 'createdAt' },
+  { label: '手动排序', value: 'manual' },
 ]
 
 function readViewPreference(): ViewMode {
@@ -75,12 +122,14 @@ function EventCard({
   onDelete,
   onLongPress,
   isMobile,
+  onReorder,
 }: {
   event: Event
   onSelect: (id: number) => void
   onDelete: (id: number) => void
   onLongPress?: () => void
   isMobile: boolean
+  onReorder?: (fromId: number, toId: number) => void
 }) {
   const longPress = useLongPress({
     onLongPress: onLongPress ?? (() => {}),
@@ -88,7 +137,17 @@ function EventCard({
   })
 
   return (
-    <div className="relative group touch-feedback" {...longPress}>
+    <div className="relative group touch-feedback" data-event-id={event.id} {...longPress}>
+      <span
+        onClick={(event) => event.stopPropagation()}
+        onPointerDown={(pointerEvent) => startEventReorder(pointerEvent, event.id as number, onReorder)}
+        data-event-id={event.id}
+        style={{ touchAction: 'none' }}
+        className="absolute left-1 top-2 z-20 flex h-6 w-4 cursor-grab items-center justify-center rounded text-ink-faint opacity-0 transition-all hover:scale-125 hover:text-ink group-hover:opacity-100 active:scale-95"
+        title="拖动调整位置"
+      >
+        <GripVertical size={13} strokeWidth={2} />
+      </span>
       <button
         onClick={() => onSelect(event.id as number)}
         className="flex w-full flex-col rounded-md border border-line bg-paper-card overflow-hidden text-left transition-shadow hover:shadow-[0_1px_3px_rgba(0,0,0,0.03)]"
@@ -142,12 +201,14 @@ function EventRow({
   onDelete,
   onLongPress,
   isMobile,
+  onReorder,
 }: {
   event: Event
   onSelect: (id: number) => void
   onDelete: (id: number) => void
   onLongPress?: () => void
   isMobile: boolean
+  onReorder?: (fromId: number, toId: number) => void
 }) {
   const longPress = useLongPress({
     onLongPress: onLongPress ?? (() => {}),
@@ -166,9 +227,19 @@ function EventRow({
       tabIndex={0}
       onClick={() => onSelect(event.id as number)}
       onKeyDown={handleKeyDown}
+      data-event-id={event.id}
       className="group relative flex w-full cursor-pointer items-center gap-4 rounded-md px-4 py-3 text-left transition-colors hover:bg-black/5 dark:hover:bg-white/5 active:bg-black/8 dark:active:bg-white/8"
       {...longPress}
     >
+      <span
+        onClick={(pointerEvent) => pointerEvent.stopPropagation()}
+        onPointerDown={(pointerEvent) => startEventReorder(pointerEvent, event.id as number, onReorder)}
+        style={{ touchAction: 'none' }}
+        className="absolute left-0 top-2 z-20 flex h-6 w-4 cursor-grab items-center justify-center rounded text-ink-faint opacity-0 transition-all hover:scale-125 hover:text-ink group-hover:opacity-100 active:scale-95"
+        title="拖动调整位置"
+      >
+        <GripVertical size={13} strokeWidth={2} />
+      </span>
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <div className="flex items-center gap-2 min-w-0">
           {event.isMajor ? (
@@ -203,13 +274,20 @@ export function EventList({
 }: EventListProps) {
   const { isMobile } = useDevice()
   const handleSelect = useMemo(() => withTouchFeedback(onSelectEvent), [onSelectEvent])
-  const [sortKey, setSortKey] = useState<SortKey>('updatedAt')
+  const [sortKey, setSortKey] = useState<EventSortKey>('updatedAt')
+  const [manualOrder, setManualOrder] = useState<number[]>(readManualOrder)
   const [viewMode, setViewMode] = useState<ViewMode>(readViewPreference)
   const [search, setSearch] = useState('')
   const [actionSheet, setActionSheet] = useState<{ open: boolean; title: string; actions: ActionItem[] }>({
     open: false, title: '', actions: [],
   })
   const [deleteTarget, setDeleteTarget] = useState<number | null>(null)
+
+  useEffect(() => {
+    const reload = (): void => setManualOrder(readManualOrder())
+    window.addEventListener(WORLD_CHANGED_EVENT, reload)
+    return () => window.removeEventListener(WORLD_CHANGED_EVENT, reload)
+  }, [])
 
   const openActionSheet = useCallback((ev: Event) => {
     setActionSheet({
@@ -233,13 +311,36 @@ export function EventList({
           e.location.toLowerCase().includes(q),
       )
     }
+    if (sortKey === 'manual') {
+      const byId = new Map(result.map((event) => [event.id, event]))
+      const ordered = manualOrder
+        .map((id) => byId.get(id))
+        .filter((event): event is Event => Boolean(event))
+      const remaining = result.filter((event) => !manualOrder.includes(event.id as number))
+      return [...ordered, ...remaining]
+    }
     return sortEvents(result, sortKey)
-  }, [events, sortKey, search])
+  }, [events, sortKey, search, manualOrder])
 
   const handleViewChange = (mode: ViewMode) => {
     setViewMode(mode)
     writeViewPreference(mode)
   }
+
+  const reorderEvent = useCallback((fromId: number, toId: number) => {
+    setManualOrder((current) => {
+      const ids = current.length > 0 ? [...current] : events.map((event) => event.id as number)
+      const fromIndex = ids.indexOf(fromId)
+      const toIndex = ids.indexOf(toId)
+      if (fromIndex < 0 || toIndex < 0) return current
+      ids.splice(fromIndex, 1)
+      ids.splice(toIndex, 0, fromId)
+      writeManualOrder(ids)
+      return ids
+    })
+    setSortKey('manual')
+    localStorage.setItem('oc-events-sort', 'manual')
+  }, [events])
 
   const handleExportEvents = async (): Promise<void> => {
     const result = await exportEventsOcav()
@@ -291,7 +392,7 @@ export function EventList({
           <Separator orientation="vertical" className="max-md:hidden md:flex h-4 !self-center" />
           <SortViewControls
             sortKey={sortKey}
-            onSortChange={(key) => setSortKey(key as SortKey)}
+            onSortChange={(key) => setSortKey(key as EventSortKey)}
             sortOptions={SORT_OPTIONS}
             viewMode={viewMode}
             onViewModeChange={handleViewChange}
@@ -315,7 +416,7 @@ export function EventList({
       <MobileFilterBar>
         <SortSelect
           sortKey={sortKey}
-          onChange={(key) => setSortKey(key as SortKey)}
+          onChange={(key) => setSortKey(key as EventSortKey)}
           options={SORT_OPTIONS}
         />
         <div className="flex items-center gap-1.5">
@@ -356,6 +457,7 @@ export function EventList({
                   onDelete={onDeleteEvent}
                   onLongPress={() => openActionSheet(event)}
                   isMobile={isMobile}
+                  onReorder={reorderEvent}
                 />
               </div>
             ))}
@@ -370,6 +472,7 @@ export function EventList({
                 onDelete={onDeleteEvent}
                 onLongPress={() => openActionSheet(event)}
                 isMobile={isMobile}
+                onReorder={reorderEvent}
               />
             ))}
           </div>

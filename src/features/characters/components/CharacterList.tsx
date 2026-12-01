@@ -19,6 +19,7 @@ import type { Character, CharacterKind } from '@/types'
 import { Avatar } from '@/components/shared/Avatar'
 import { DeleteButton } from '@/components/shared/DeleteButton'
 import { getImageUrl, resolveImageUrl } from '@/lib/image-service'
+import { getActiveWorldId, WORLD_CHANGED_EVENT } from '@/lib/world-scope'
 import { resolveAccentColor } from '@/lib/entity-accent'
 import { Separator } from '@/components/ui/separator'
 import { useCountryList } from '@/features/countries/hooks/useCountries'
@@ -74,18 +75,33 @@ const SORT_OPTIONS: SortOption[] = [
 
 const MANUAL_ORDER_KEY = 'oc-character-manual-order'
 
+function manualOrderKey(): string {
+  return `${MANUAL_ORDER_KEY}:${getActiveWorldId() ?? 'legacy'}`
+}
+
 function readManualOrder(): number[] {
   if (typeof window === 'undefined') return []
   try {
-    const raw = window.localStorage.getItem(MANUAL_ORDER_KEY)
-    return raw ? (JSON.parse(raw) as number[]) : []
+    const raw = window.localStorage.getItem(manualOrderKey())
+    if (raw) return JSON.parse(raw) as number[]
+    // 兼容旧版全局排序：只把第一世界的历史排序迁到第一世界，
+    // 其他世界绝不能复用，否则会再次出现“第二个世界拖不动”。
+    if (getActiveWorldId() === 1) {
+      const legacy = window.localStorage.getItem(MANUAL_ORDER_KEY)
+      if (legacy) {
+        const order = JSON.parse(legacy) as number[]
+        window.localStorage.setItem(manualOrderKey(), JSON.stringify(order))
+        return order
+      }
+    }
+    return []
   } catch {
     return []
   }
 }
 
 function writeManualOrder(order: number[]): void {
-  window.localStorage.setItem(MANUAL_ORDER_KEY, JSON.stringify(order))
+  window.localStorage.setItem(manualOrderKey(), JSON.stringify(order))
 }
 
 function startPointerReorder(
@@ -307,6 +323,7 @@ function CharacterCard({
     >
       <span
         onClick={(event) => event.stopPropagation()}
+        onPointerDown={(event) => startPointerReorder(event, character.id as number, onReorder)}
         style={{ touchAction: 'none' }}
         className="absolute left-1 top-2 z-20 flex h-6 w-4 cursor-grab items-center justify-center rounded text-ink-faint opacity-0 transition-all hover:scale-125 hover:text-ink group-hover:opacity-100 active:scale-95"
         title="拖动调整位置"
@@ -408,6 +425,7 @@ function CharacterRow({
     >
       <span
         onClick={(event) => event.stopPropagation()}
+        onPointerDown={(event) => startPointerReorder(event, character.id as number, onReorder)}
         style={{ touchAction: 'none' }}
         className="absolute left-0 top-2 z-20 flex h-6 w-4 cursor-grab items-center justify-center rounded text-ink-faint opacity-0 transition-all hover:scale-125 hover:text-ink group-hover:opacity-100 active:scale-95"
         title="拖动调整位置"
@@ -494,6 +512,12 @@ export function CharacterList({
     return (localStorage.getItem('oc-characters-sort') as SortKey) ?? 'updatedAt'
   })
   const [manualOrder, setManualOrder] = useState<number[]>(readManualOrder)
+
+  useEffect(() => {
+    const reload = (): void => setManualOrder(readManualOrder())
+    window.addEventListener(WORLD_CHANGED_EVENT, reload)
+    return () => window.removeEventListener(WORLD_CHANGED_EVENT, reload)
+  }, [])
   const [viewMode, setViewMode] = useState<ViewMode>(readViewPreference)
 
   const [search, setSearch] = useState('')

@@ -49,6 +49,8 @@ const CATEGORY_TREE: TopCategory[] = [
     children: [
       { key: 'country:flag', label: '标志', sourceType: 'country', category: 'flag' },
       { key: 'country:header', label: '头图', sourceType: 'country', category: 'header' },
+      { key: 'country:terrain', label: '地形地貌', sourceType: 'country', category: 'terrain' },
+      { key: 'country:culture', label: '人文环境', sourceType: 'country', category: 'culture' },
     ],
   },
 ]

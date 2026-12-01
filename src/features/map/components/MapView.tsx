@@ -28,6 +28,7 @@ import {
 import type { MapView as MapViewId } from '../types'
 import { normalizeMapParams } from '../params'
 import { useMapEngine } from '../hooks/useMapEngine'
+import { dataUrlToBlob } from '@/lib/blob-data'
 import type { MapwrightData } from '../generator/mapwright'
 import { generatePolitical } from '../political'
 import type { PoliticalData } from '../political'
@@ -173,6 +174,12 @@ function SliderRow({ label, hint, value, min, max, step, display, onChange, disa
   )
 }
 
+function recordImageBlob(record: WorldMapRecord): Blob | null {
+  const value = record.imageBlob ?? record.thumbnail
+  if (value instanceof Blob) return value
+  return typeof value === 'string' ? dataUrlToBlob(value) : null
+}
+
 interface MapViewProps {
   active?: boolean
   /** 生成器只负责地形；地图工作台负责国家/城市/道路编辑。 */
@@ -197,6 +204,9 @@ export function MapView({ active = true, mode = 'generator', onCloseEditor }: Ma
   const [annotations, setAnnotations] = useState<MapAnnotation[]>([])
   const [paintBlob, setPaintBlob] = useState<Blob | null>(null)
   const [savedImageBlob, setSavedImageBlob] = useState<Blob | null>(null)
+  const imageMapEditor = editorMode && Boolean(savedImageBlob)
+  const [useStaticView, setUseStaticView] = useState(true)
+  const [pendingView, setPendingView] = useState<MapViewId | null>(null)
   const [staticImageFailed, setStaticImageFailed] = useState(false)
   const [savedStats, setSavedStats] = useState<WorldMapRecord['stats']>(undefined)
   const [paintVersion, setPaintVersion] = useState(0)
@@ -236,6 +246,30 @@ export function MapView({ active = true, mode = 'generator', onCloseEditor }: Ma
   const startedRef = useRef(false)
   const initialRecordRef = useRef<WorldMapRecord | null>(null)
 
+  const handleSelectView = useCallback((view: MapViewId): void => {
+    // 图片模式先保持原图秒开；点视图时才准备生成数据，不进入生成器页面。
+    if (!useStaticView) {
+      engine.selectView(view)
+      return
+    }
+    if (engine.meta) {
+      setUseStaticView(false)
+      engine.selectView(view)
+      return
+    }
+    setPendingView(view)
+    if (engine.status !== 'generating') {
+      engine.generate(parseSeed(seedText), params)
+    }
+  }, [engine, params, seedText, useStaticView])
+
+  useEffect(() => {
+    if (!pendingView || !engine.meta) return
+    setUseStaticView(false)
+    engine.selectView(pendingView)
+    setPendingView(null)
+  }, [engine, engine.meta, pendingView])
+
   useEffect(() => {
     let cancelled = false
     getActiveMap()
@@ -251,7 +285,9 @@ export function MapView({ active = true, mode = 'generator', onCloseEditor }: Ma
           setParams(normalizeMapParams(record.params))
           setAnnotations(record.annotations ?? [])
           setPaintBlob(record.paintBlob ?? null)
-          setSavedImageBlob(record.imageBlob ?? null)
+          setSavedImageBlob(recordImageBlob(record))
+          setUseStaticView(Boolean(recordImageBlob(record)))
+          setPendingView(null)
           setStaticImageFailed(false)
           setSavedStats(record.stats)
           setPolitical((record.political as PoliticalData | undefined) ?? null)
@@ -272,7 +308,7 @@ export function MapView({ active = true, mode = 'generator', onCloseEditor }: Ma
     // 首次打开生成器：有上次地图就恢复；没有地图则等待用户设置参数再生成。
     if (record) {
       // 已保存的图片地图直接从图片开始编辑，不再重新跑生成器。
-      if (!(editorMode && record.imageBlob)) engine.generate(record.seed, normalizeMapParams(record.params))
+      if (!(editorMode && recordImageBlob(record))) engine.generate(record.seed, normalizeMapParams(record.params))
     }
   }, [active, engine, loaded])
 
@@ -288,6 +324,7 @@ export function MapView({ active = true, mode = 'generator', onCloseEditor }: Ma
       if (typeof id !== 'number') return
       void getMap(id).then((record) => {
         if (!record || record.id === undefined) return
+        initialRecordRef.current = record
         const nextParams = normalizeMapParams(record.params)
         setMapId(record.id)
         setShowPresetChooser(false)
@@ -296,7 +333,9 @@ export function MapView({ active = true, mode = 'generator', onCloseEditor }: Ma
         setParams(nextParams)
         setAnnotations(record.annotations ?? [])
         setPaintBlob(record.paintBlob ?? null)
-        setSavedImageBlob(record.imageBlob ?? null)
+        setSavedImageBlob(recordImageBlob(record))
+        setUseStaticView(Boolean(recordImageBlob(record)))
+        setPendingView(null)
         setStaticImageFailed(false)
         setSavedStats(record.stats)
         setPaintVersion((version) => version + 1)
@@ -305,7 +344,7 @@ export function MapView({ active = true, mode = 'generator', onCloseEditor }: Ma
         setSelectedStateId(null)
         setRegionRevision((revision) => revision + 1)
         setActiveMapId(record.id)
-        if (!(editorMode && record.imageBlob)) engine.generate(record.seed, nextParams)
+        if (!(editorMode && recordImageBlob(record))) engine.generate(record.seed, nextParams)
       })
     }
     window.addEventListener('oc-map-open', handleOpen)
@@ -344,7 +383,7 @@ export function MapView({ active = true, mode = 'generator', onCloseEditor }: Ma
       return
     }
     // 只在进入工作台时自动切到政治视图，之后用户可以自由切到等高线等视图。
-    if (engine.meta && !editorPoliticalReadyRef.current) {
+    if (engine.meta && !editorPoliticalReadyRef.current && !imageMapEditor) {
       editorPoliticalReadyRef.current = true
       if (engine.view !== 'political') engine.selectView('political')
     }
@@ -1462,12 +1501,12 @@ export function MapView({ active = true, mode = 'generator', onCloseEditor }: Ma
               <ChevronLeft size={13} strokeWidth={2} />
             </button>
             {VIEWS.filter((item) => editorMode || item.id !== 'political').map((item) => {
-              const active = engine.view === item.id
+              const active = useStaticView ? item.id === 'terrain' : engine.view === item.id
               return (
                 <button
                   key={item.id}
-                  onClick={() => engine.selectView(item.id)}
-                  disabled={engine.status === 'generating' || !engine.meta}
+                  onClick={() => handleSelectView(item.id)}
+                  disabled={!useStaticView && !engine.meta}
                   className={`flex h-8 shrink-0 items-center gap-1.5 rounded px-2.5 text-[11px] transition-colors disabled:opacity-40 ${
                     active
                       ? 'bg-paper-card text-ink'
@@ -1493,6 +1532,12 @@ export function MapView({ active = true, mode = 'generator', onCloseEditor }: Ma
               </button>
             ) : null}
             <div className="flex-1" />
+            {pendingView ? (
+              <span className="flex shrink-0 items-center gap-1 pr-2 text-[10px] text-ink-faint">
+                <RefreshCw size={11} strokeWidth={2} className="animate-spin" />
+                正在准备视图…
+              </span>
+            ) : null}
             <button
               onClick={() => setRightOpen((value) => !value)}
               className="flex h-7 w-7 shrink-0 items-center justify-center rounded text-ink-faint hover:bg-paper-card hover:text-ink"
@@ -1510,8 +1555,8 @@ export function MapView({ active = true, mode = 'generator', onCloseEditor }: Ma
 
           <div className="relative flex min-h-0 flex-1 flex-col">
             <MapCanvas
-              image={engine.image}
-              staticImage={editorMode ? savedImageBlob : null}
+              image={useStaticView && !staticImageFailed ? null : engine.image}
+              staticImage={useStaticView && !staticImageFailed && editorMode ? savedImageBlob : null}
               onStaticImageError={() => setStaticImageFailed(true)}
               view={engine.view}
               line={line}
@@ -1524,7 +1569,7 @@ export function MapView({ active = true, mode = 'generator', onCloseEditor }: Ma
               paintBlob={paintBlob}
               onPaintChange={handlePaintChange}
               political={political}
-              politicalVisible={false}
+              politicalVisible={editorMode && Boolean(political)}
               selectedStateId={selectedStateId}
               annotationCountry={annotationCountry}
               politicalEditStateId={politicalEditMode ? selectedStateId : null}
@@ -1600,7 +1645,7 @@ export function MapView({ active = true, mode = 'generator', onCloseEditor }: Ma
               </div>
             ) : null}
 
-            {editorMode && engine.view === 'political' && political ? (
+            {editorMode && political && (engine.view === 'political' || imageMapEditor) ? (
               <div className="hidden absolute right-3 top-3 z-20 max-h-[calc(100%-24px)] w-[228px] overflow-y-auto rounded border border-line bg-paper/95 p-3 text-xs shadow-lg backdrop-blur">
                 <div className="mb-2 flex items-center justify-between">
                   <span className="text-ink">政治地图</span>
@@ -1948,7 +1993,7 @@ export function MapView({ active = true, mode = 'generator', onCloseEditor }: Ma
               </div>
             ) : null}
 
-            {editorMode && engine.view === 'political' ? (
+            {editorMode && political && (engine.view === 'political' || imageMapEditor) ? (
               <div className="absolute right-3 top-3 z-20 w-[248px] rounded border border-line bg-paper/95 p-3 text-xs shadow-lg backdrop-blur">
                 <p className="mb-2 text-[10px] text-ink-faint">
                   选择国家后，在已保存地图上右键圈区域、画道路或放城市。国界由你画的国家区域边界组成。

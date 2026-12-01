@@ -9,6 +9,8 @@ export interface CountryFormData {
   culture: string
   flagUrl?: string
   headerUrl?: string
+  terrainImages?: string[]
+  cultureImages?: string[]
   characters?: number[]
   events?: number[]
   relatedNations?: number[]

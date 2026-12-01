@@ -17,6 +17,8 @@ interface ProfileBannerEditorProps {
   onHeaderRemove?: () => void
   onAvatarRemove?: () => void
   avatarType?: 'avatar' | 'flag'
+  headerLabel?: string
+  avatarLabel?: string
   accentColor?: string
 }
 
@@ -28,6 +30,8 @@ export function ProfileBannerEditor({
   onHeaderRemove,
   onAvatarRemove,
   avatarType = 'avatar',
+  headerLabel = '头图',
+  avatarLabel = '头像',
   accentColor,
 }: ProfileBannerEditorProps) {
   const accent = resolveAccentColor(accentColor, '角色头图')
@@ -155,17 +159,17 @@ export function ProfileBannerEditor({
                 className="pointer-events-auto flex items-center gap-1.5 bg-transparent hover:bg-transparent"
               >
                 <Camera size={18} strokeWidth={2} />
-                更换头图
+                更换{headerLabel}
               </button>
             </div>
             {headerUrl ? (
               <button
                 onClick={(e) => {
                   e.stopPropagation()
-                  void downloadMedia(headerUrl, '角色头图', 'header')
+                  void downloadMedia(headerUrl, headerLabel, 'header')
                 }}
                 className="absolute right-14 top-3 flex h-8 w-8 items-center justify-center rounded-full bg-black/40 text-white/80 opacity-0 transition-opacity group-hover/header:opacity-100 hover:bg-black/60"
-                title="下载头图"
+                title={`下载${headerLabel}`}
               >
                 <Download size={16} strokeWidth={2} />
               </button>
@@ -174,7 +178,7 @@ export function ProfileBannerEditor({
               <button
                 onClick={(e) => { e.stopPropagation(); onHeaderRemove() }}
                 className="absolute right-3 top-3 flex h-8 w-8 items-center justify-center rounded-full bg-black/40 text-white/80 opacity-0 transition-opacity group-hover/header:opacity-100 hover:bg-black/60"
-                title="删除头图"
+                title={`删除${headerLabel}`}
               >
                 <Trash2 size={16} strokeWidth={2} />
               </button>
@@ -203,10 +207,10 @@ export function ProfileBannerEditor({
               <button
                 onClick={(e) => {
                   e.stopPropagation()
-                  void downloadMedia(avatarUrl, '角色头像', avatarType)
+                  void downloadMedia(avatarUrl, avatarLabel, avatarType)
                 }}
                 className="absolute -left-1 -top-1 z-10 flex h-8 w-8 items-center justify-center rounded-full bg-black/40 text-white/80 opacity-0 transition-opacity group-hover/avatar:opacity-100 hover:bg-black/60"
-                title="下载头像"
+                title={`下载${avatarLabel}`}
               >
                 <Download size={16} strokeWidth={2} />
               </button>
@@ -215,7 +219,7 @@ export function ProfileBannerEditor({
               <button
                 onClick={(e) => { e.stopPropagation(); onAvatarRemove() }}
                 className="absolute -right-1 -top-1 z-10 flex h-8 w-8 items-center justify-center rounded-full bg-black/40 text-white/80 opacity-0 transition-opacity group-hover/avatar:opacity-100 hover:bg-black/60"
-                title="删除头像"
+                title={`删除${avatarLabel}`}
               >
                 <Trash2 size={16} strokeWidth={2} />
               </button>

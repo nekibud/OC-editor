@@ -1,8 +1,8 @@
 'use client'
 
-import { useState, useMemo, useCallback } from 'react'
+import { useState, useMemo, useCallback, useEffect } from 'react'
 import { withTouchFeedback } from '@/lib/animation'
-import { Plus, Search, Pencil, Trash2 } from 'lucide-react'
+import { Plus, Search, Pencil, Trash2, GripVertical } from 'lucide-react'
 import type { Country } from '@/types'
 import { stripHtml } from '@/lib/utils'
 import { extractCountryPreview } from '@/lib/document-utils'
@@ -32,6 +32,7 @@ import { MobileFab } from '@/components/layout/MobileFab'
 import { OcavExportButton } from '@/components/shared/OcavExportButton'
 import { toast } from 'sonner'
 import { exportCountriesOcav } from '@/lib/ocav'
+import { getActiveWorldId, WORLD_CHANGED_EVENT } from '@/lib/world-scope'
 
 function readViewPreference(): ViewMode {
   if (typeof window === 'undefined') return 'grid'
@@ -44,7 +45,48 @@ function writeViewPreference(mode: ViewMode): void {
   }
 }
 
-type CountrySortKey = 'name' | 'updatedAt' | 'createdAt'
+type CountrySortKey = 'name' | 'updatedAt' | 'createdAt' | 'manual'
+
+const MANUAL_ORDER_KEY = 'oc-country-manual-order'
+
+function manualOrderKey(): string {
+  return `${MANUAL_ORDER_KEY}:${getActiveWorldId() ?? 'legacy'}`
+}
+
+function readManualOrder(): number[] {
+  if (typeof window === 'undefined') return []
+  try {
+    const raw = window.localStorage.getItem(manualOrderKey())
+    return raw ? (JSON.parse(raw) as number[]) : []
+  } catch {
+    return []
+  }
+}
+
+function writeManualOrder(order: number[]): void {
+  window.localStorage.setItem(manualOrderKey(), JSON.stringify(order))
+}
+
+function startCountryReorder(
+  event: React.PointerEvent<HTMLElement>,
+  fromId: number,
+  onReorder?: (fromId: number, toId: number) => void,
+): void {
+  if (!onReorder) return
+  event.preventDefault()
+  event.stopPropagation()
+  const startX = event.clientX
+  const startY = event.clientY
+  const up = (upEvent: PointerEvent): void => {
+    if (Math.hypot(upEvent.clientX - startX, upEvent.clientY - startY) > 4) {
+      const target = document.elementFromPoint(upEvent.clientX, upEvent.clientY)?.closest<HTMLElement>('[data-country-id]')
+      const toId = Number(target?.dataset.countryId)
+      if (Number.isFinite(toId) && toId > 0 && toId !== fromId) onReorder(fromId, toId)
+    }
+    window.removeEventListener('pointerup', up)
+  }
+  window.addEventListener('pointerup', up)
+}
 
 function sortCountryList(countries: Country[], key: CountrySortKey): Country[] {
   return [...countries].sort((a, b) => {
@@ -58,6 +100,7 @@ const COUNTRY_SORT_OPTIONS: SortOption[] = [
   { label: '按名称', value: 'name' },
   { label: '按编辑时间', value: 'updatedAt' },
   { label: '按创建时间', value: 'createdAt' },
+  { label: '手动排序', value: 'manual' },
 ]
 
 function CountryRow({
@@ -66,12 +109,14 @@ function CountryRow({
   onDelete,
   onLongPress,
   isMobile,
+  onReorder,
 }: {
   country: Country
   onSelect: (id: number) => void
   onDelete: (id: number) => void
   onLongPress?: () => void
   isMobile: boolean
+  onReorder?: (fromId: number, toId: number) => void
 }) {
   const preview = extractCountryPreview(country.document) ?? stripHtml(country.system ?? '')
   const accent = resolveAccentColor(country.accentColor, country.name)
@@ -93,10 +138,20 @@ function CountryRow({
       tabIndex={0}
       onClick={() => onSelect(country.id as number)}
       onKeyDown={handleKeyDown}
+      data-country-id={country.id}
       style={{ backgroundImage: accentGradient(accent) }}
       className="group relative flex w-full cursor-pointer items-center gap-3 rounded-md px-4 py-3 text-left transition-colors hover:bg-black/5 dark:hover:bg-white/5 active:bg-black/8 dark:active:bg-white/8"
       {...longPress}
     >
+      <span
+        onClick={(event) => event.stopPropagation()}
+        onPointerDown={(event) => startCountryReorder(event, country.id as number, onReorder)}
+        style={{ touchAction: 'none' }}
+        className="absolute left-0 top-2 z-20 flex h-6 w-4 cursor-grab items-center justify-center rounded text-ink-faint opacity-0 transition-all hover:scale-125 hover:text-ink group-hover:opacity-100 active:scale-95"
+        title="拖动调整位置"
+      >
+        <GripVertical size={13} strokeWidth={2} />
+      </span>
       <span
         className="absolute bottom-2 left-1 top-2 w-0.5 rounded-full"
         style={{ backgroundColor: accent }}
@@ -123,12 +178,14 @@ function CountryCard({
   onDelete,
   onLongPress,
   isMobile,
+  onReorder,
 }: {
   country: Country
   onSelect: (id: number) => void
   onDelete: (id: number) => void
   onLongPress?: () => void
   isMobile: boolean
+  onReorder?: (fromId: number, toId: number) => void
 }) {
   const preview = extractCountryPreview(country.document) ?? stripHtml(country.system ?? '')
   const accent = resolveAccentColor(country.accentColor, country.name)
@@ -139,7 +196,16 @@ function CountryCard({
   })
 
   return (
-    <div className="relative group touch-feedback" {...longPress}>
+    <div className="relative group touch-feedback" data-country-id={country.id} {...longPress}>
+      <span
+        onClick={(event) => event.stopPropagation()}
+        onPointerDown={(event) => startCountryReorder(event, country.id as number, onReorder)}
+        style={{ touchAction: 'none' }}
+        className="absolute left-1 top-2 z-20 flex h-6 w-4 cursor-grab items-center justify-center rounded text-ink-faint opacity-0 transition-all hover:scale-125 hover:text-ink group-hover:opacity-100 active:scale-95"
+        title="拖动调整位置"
+      >
+        <GripVertical size={13} strokeWidth={2} />
+      </span>
       <button
         onClick={() => onSelect(country.id as number)}
         style={{ backgroundImage: accentGradient(accent), borderColor: `${accent}45` }}
@@ -191,11 +257,18 @@ export function CountryList({
   const { countries, loading, error } = useCountryList()
   const [search, setSearch] = useState('')
   const [sortKey, setSortKey] = useState<CountrySortKey>('updatedAt')
+  const [manualOrder, setManualOrder] = useState<number[]>(readManualOrder)
   const [viewMode, setViewMode] = useState<ViewMode>(readViewPreference)
   const [actionSheet, setActionSheet] = useState<{ open: boolean; title: string; actions: ActionItem[] }>({
     open: false, title: '', actions: [],
   })
   const [deleteTarget, setDeleteTarget] = useState<number | null>(null)
+
+  useEffect(() => {
+    const reload = (): void => setManualOrder(readManualOrder())
+    window.addEventListener(WORLD_CHANGED_EVENT, reload)
+    return () => window.removeEventListener(WORLD_CHANGED_EVENT, reload)
+  }, [])
 
   const openActionSheet = useCallback((c: Country) => {
     setActionSheet({
@@ -220,13 +293,36 @@ export function CountryList({
           c.geography.toLowerCase().includes(q),
       )
     }
+    if (sortKey === 'manual') {
+      const byId = new Map(result.map((country) => [country.id, country]))
+      const ordered = manualOrder
+        .map((id) => byId.get(id))
+        .filter((country): country is Country => Boolean(country))
+      const remaining = result.filter((country) => !manualOrder.includes(country.id as number))
+      return [...ordered, ...remaining]
+    }
     return sortCountryList(result, sortKey)
-  }, [countries, sortKey, search])
+  }, [countries, sortKey, search, manualOrder])
 
   const handleViewChange = (mode: ViewMode) => {
     setViewMode(mode)
     writeViewPreference(mode)
   }
+
+  const reorderCountry = useCallback((fromId: number, toId: number) => {
+    setManualOrder((current) => {
+      const ids = current.length > 0 ? [...current] : countries.map((country) => country.id as number)
+      const fromIndex = ids.indexOf(fromId)
+      const toIndex = ids.indexOf(toId)
+      if (fromIndex < 0 || toIndex < 0) return current
+      ids.splice(fromIndex, 1)
+      ids.splice(toIndex, 0, fromId)
+      writeManualOrder(ids)
+      return ids
+    })
+    setSortKey('manual')
+    localStorage.setItem('oc-countries-sort', 'manual')
+  }, [countries])
 
   const handleExportCountries = async (): Promise<void> => {
     const result = await exportCountriesOcav()
@@ -343,6 +439,7 @@ export function CountryList({
                   onDelete={onDeleteCountry}
                   onLongPress={() => openActionSheet(country)}
                   isMobile={isMobile}
+                  onReorder={reorderCountry}
                 />
               </div>
             ))}
@@ -357,6 +454,7 @@ export function CountryList({
                 onDelete={onDeleteCountry}
                 onLongPress={() => openActionSheet(country)}
                 isMobile={isMobile}
+                onReorder={reorderCountry}
               />
             ))}
           </div>

@@ -13,6 +13,30 @@ export interface RegionOverlay {
   placement: { x: number; y: number; width: number; height: number }
 }
 
+function isBlankCanvas(canvas: HTMLCanvasElement): boolean {
+  const context = canvas.getContext('2d')
+  if (!context) return true
+  try {
+    const { data } = context.getImageData(0, 0, canvas.width, canvas.height)
+    const step = Math.max(4, Math.floor((canvas.width * canvas.height) / 12000) * 4)
+    let minLum = 255
+    let maxLum = 0
+    let visible = 0
+    for (let index = 0; index < data.length; index += step) {
+      if (data[index + 3] <= 8) continue
+      const lum = Math.round((data[index] * 299 + data[index + 1] * 587 + data[index + 2] * 114) / 1000)
+      if (lum < minLum) minLum = lum
+      if (lum > maxLum) maxLum = lum
+      visible += 1
+    }
+    if (visible === 0) return true
+    // 整张图几乎是同一种暗色/纯色，通常是一张没有真正绘制内容的空图。
+    return maxLum - minLum < 6
+  } catch {
+    return false
+  }
+}
+
 interface MapCanvasProps {
   image: ImageData | null
   /** 已保存地图的图片模式；有它时不再依赖生成器 ImageData。 */
@@ -423,6 +447,7 @@ export function MapCanvas({
       const context = canvas.getContext('2d')
       if (!context) return
       context.putImageData(image, 0, 0)
+      if (isBlankCanvas(canvas)) onStaticImageError?.()
       return
     }
     let cancelled = false
@@ -439,6 +464,7 @@ export function MapCanvas({
       if (context) context.drawImage(next, 0, 0)
       setStaticSize({ width: next.width, height: next.height })
       next.close()
+      if (isBlankCanvas(canvas)) onStaticImageError?.()
     }).catch(() => {
       // 图片损坏时通知工作台回退到生成器，而不是留下一块空画布。
       onStaticImageError?.()
@@ -447,7 +473,7 @@ export function MapCanvas({
       cancelled = true
       bitmap?.close()
     }
-  }, [image, staticImage])
+  }, [image, staticImage, imageWidth, imageHeight])
 
   useEffect(() => {
     const canvas = overlayRef.current
@@ -1163,7 +1189,7 @@ export function MapCanvas({
           )
         })}
 
-        {!image ? (
+        {!image && !staticImage ? (
           <div className="absolute inset-0 flex items-center justify-center bg-paper-alt">
             <span className="text-sm text-ink-muted">等待地图生成</span>
           </div>

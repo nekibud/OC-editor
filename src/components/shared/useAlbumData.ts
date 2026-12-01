@@ -65,6 +65,12 @@ export function useAlbumData() {
       if (c.headerUrl) {
         result.push({ url: c.headerUrl, sourceName: c.name, sourceType: 'country', sourceId: c.id!, category: 'header' })
       }
+      for (const url of c.terrainImages ?? []) {
+        if (url) result.push({ url, sourceName: c.name, sourceType: 'country', sourceId: c.id!, category: 'terrain' })
+      }
+      for (const url of c.cultureImages ?? []) {
+        if (url) result.push({ url, sourceName: c.name, sourceType: 'country', sourceId: c.id!, category: 'culture' })
+      }
     }
 
     setEntries(result)
@@ -121,6 +127,15 @@ export async function removeAlbumEntry(entry: AlbumEntry): Promise<void> {
     if (!country) return
     if (entry.category === 'flag') await db.countries.update(country.id!, { flagUrl: '' })
     else if (entry.category === 'header') await db.countries.update(country.id!, { headerUrl: '' })
+    else if (entry.category === 'terrain') {
+      await db.countries.update(country.id!, {
+        terrainImages: (country.terrainImages ?? []).filter((url) => url !== entry.url),
+      })
+    } else if (entry.category === 'culture') {
+      await db.countries.update(country.id!, {
+        cultureImages: (country.cultureImages ?? []).filter((url) => url !== entry.url),
+      })
+    }
   }
   window.dispatchEvent(new Event('data-updated'))
   window.dispatchEvent(new Event('oc-albums-changed'))

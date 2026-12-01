@@ -140,6 +140,8 @@ function CharacterEditorInner({
 }) {
   const kindLabel =
     character.entityKind === 'weapon' ? '武器' : character.entityKind === 'pet' ? '宠物' : '角色'
+  const isWeapon = character.entityKind === 'weapon'
+  const isPet = character.entityKind === 'pet'
   const [name, setName] = useState(character.name)
   const [aliasesStr, setAliasesStr] = useState(safeAliasesJoin(character.aliases))
   const [race, setRace] = useState(character.race)
@@ -508,25 +510,48 @@ function CharacterEditorInner({
     return () => window.clearTimeout(timer)
   }, [docRevision, name, performSave])
 
+  const extraRow = (key: ExtraInfoKey, label: string) => ({
+    key,
+    label,
+    value: extraInfo[key],
+    onChange: (value: string) => setExtraInfo((current) => ({ ...current, [key]: value })),
+  })
   const infoRows: Array<{
     key: string
     label: string
     value: string
     onChange: (value: string) => void
-  }> = [
-    { key: 'aliases', label: '别名', value: aliasesStr, onChange: setAliasesStr },
-    { key: 'race', label: '种族', value: race, onChange: setRace },
-    { key: 'element', label: '元素', value: element, onChange: setElement },
-    { key: 'occupation', label: '职业', value: occupation, onChange: setOccupation },
-    { key: 'height', label: '身高', value: height, onChange: setHeight },
-    { key: 'birthday', label: '生日', value: birthday, onChange: setBirthday },
-    ...EXTRA_INFO_FIELDS.map(({ key, label }) => ({
-      key,
-      label,
-      value: extraInfo[key],
-      onChange: (value: string) => setExtraInfo((current) => ({ ...current, [key]: value })),
-    })),
-  ]
+  }> = isWeapon
+    ? [
+        { key: 'aliases', label: '别名', value: aliasesStr, onChange: setAliasesStr },
+        { key: 'race', label: '材质', value: race, onChange: setRace },
+        { key: 'element', label: '属性', value: element, onChange: setElement },
+        { key: 'occupation', label: '类型', value: occupation, onChange: setOccupation },
+        extraRow('birthplace', '产地'),
+        extraRow('ability', '能力'),
+        extraRow('status', '状态'),
+      ]
+    : isPet
+      ? [
+          { key: 'aliases', label: '别名', value: aliasesStr, onChange: setAliasesStr },
+          { key: 'race', label: '物种', value: race, onChange: setRace },
+          { key: 'element', label: '元素', value: element, onChange: setElement },
+          extraRow('gender', '性别'),
+          extraRow('age', '年龄'),
+          extraRow('personality', '性格'),
+          extraRow('residence', '栖息地'),
+          extraRow('ability', '能力'),
+          extraRow('status', '状态'),
+        ]
+      : [
+          { key: 'aliases', label: '别名', value: aliasesStr, onChange: setAliasesStr },
+          { key: 'race', label: '种族', value: race, onChange: setRace },
+          { key: 'element', label: '元素', value: element, onChange: setElement },
+          { key: 'occupation', label: '职业', value: occupation, onChange: setOccupation },
+          { key: 'height', label: '身高', value: height, onChange: setHeight },
+          { key: 'birthday', label: '生日', value: birthday, onChange: setBirthday },
+          ...EXTRA_INFO_FIELDS.map(({ key, label }) => extraRow(key, label)),
+        ]
 
   const fieldLabelOf = (key: string): string =>
     key === 'nationality'
@@ -592,6 +617,8 @@ function CharacterEditorInner({
               onAvatarChange={(path) => setQAvatarUrl(path)}
               onHeaderRemove={() => setHeaderUrl('')}
               onAvatarRemove={() => setQAvatarUrl('')}
+              headerLabel={isWeapon ? '武器主图' : isPet ? '宠物主图' : '角色头图'}
+              avatarLabel={isWeapon ? '武器图标' : isPet ? '宠物头像' : '角色头像'}
               accentColor={character.accentColor}
             />
           </section>
@@ -600,7 +627,6 @@ function CharacterEditorInner({
           <div>
             <input
               type="text"
-              data-no-i18n
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder={`${kindLabel}名称`}
@@ -670,10 +696,8 @@ function CharacterEditorInner({
                     </button>
                   </div>
                 ) : null}
-              </div>
-
               {hiddenFields.length > 0 ? (
-                <div className="col-span-full flex flex-wrap items-center gap-1.5 border-t border-line pt-2">
+                <div className="col-span-full mt-2 flex flex-wrap items-center gap-1.5 border-t border-line pt-3">
                   <span className="text-[10px] text-ink-faint">已隐藏字段：</span>
                   {hiddenFields.map((key) => (
                     <button
@@ -689,10 +713,13 @@ function CharacterEditorInner({
                   ))}
                 </div>
               ) : null}
+              </div>
 
-              <div className="flex gap-4 lg:flex-col">
-                <div className="w-28 shrink-0">
-                  <h4 className="mb-2 text-xs text-ink-muted">头像</h4>
+
+
+              <div className="flex gap-4 lg:flex-col lg:gap-5">
+                <div className="w-28 shrink-0 lg:w-full lg:max-w-[176px]">
+                  <h4 className="mb-2 text-xs text-ink-muted">{isWeapon ? '武器主图' : isPet ? '宠物头像' : '头像'}</h4>
                   <ImageUploader
                     value={avatarUrl}
                     onChange={setAvatarUrl}
@@ -702,27 +729,27 @@ function CharacterEditorInner({
                     enableCrop
                     cropAspect={1}
                     shape="rect"
-                    placeholderText="上传头像"
+                    placeholderText={isWeapon ? '上传武器主图' : isPet ? '上传宠物头像' : '上传头像'}
                   />
                   {avatarUrl ? (
                     <button
                       type="button"
-                      onClick={() => void downloadMedia(avatarUrl, `${name}-头像`, 'avatar')}
+                      onClick={() => void downloadMedia(avatarUrl, `${name}-${isWeapon ? '武器主图' : isPet ? '宠物头像' : '头像'}`, 'avatar')}
                       className="mt-1.5 flex w-full items-center justify-center gap-1 rounded border border-line px-1.5 py-1 text-[10px] text-ink-muted hover:border-line-hover hover:text-ink"
                     >
                       <Download size={11} strokeWidth={2} />
-                      下载头像
+                      下载图片
                     </button>
                   ) : null}
                 </div>
-                <div className="min-w-0 flex-1 lg:max-w-[160px]">
-                  <h4 className="mb-2 text-xs text-ink-muted">立绘</h4>
-                  <div className="aspect-[9/16]">
+                <div className="min-w-0 flex-1 lg:w-full lg:max-w-[210px]">
+                  <h4 className="mb-2 text-xs text-ink-muted">{isWeapon ? '三视图 / 全景图' : isPet ? '全身 / 三视图' : '立绘'}</h4>
+                  <div className={isWeapon ? 'aspect-[16/9]' : isPet ? 'aspect-[3/4]' : 'aspect-[9/16]'}>
                     <ImageGallery
                       mode="slider"
                       images={avatarUrls}
                       enableCrop
-                      cropAspect={9 / 16}
+                      cropAspect={isWeapon ? 16 / 9 : isPet ? 3 / 4 : 9 / 16}
                       onAdd={(path) => setAvatarUrls((prev) => [...prev, path])}
                       onRemove={(index) =>
                         setAvatarUrls((prev) => prev.filter((_, i) => i !== index))

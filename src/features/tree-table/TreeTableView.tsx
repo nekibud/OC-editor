@@ -16,7 +16,6 @@ import {
   RefreshCw,
 } from 'lucide-react'
 import { toast } from 'sonner'
-import { localeDateCode } from '@/lib/i18n'
 import type { Character, Country, Tag, WorldEntry } from '@/types'
 import { useEntryList } from '@/features/world/hooks/useWorldEntries'
 import { updateEntry, deleteEntry, createEntry } from '@/features/world/services'
@@ -62,6 +61,10 @@ const TABS: Array<{ id: TabId; label: string; icon: typeof BookOpen }> = [
   { id: 'custom', label: '自定义分类', icon: Shapes },
 ]
 
+function displayCategory(value: string): string {
+  return value.trim().toLowerCase() === 'concept' ? '概念' : value
+}
+
 function byWorldOrder(a: WorldEntry, b: WorldEntry): number {
   return (a.order ?? 0) - (b.order ?? 0) || a.title.localeCompare(b.title, 'zh-CN')
 }
@@ -97,7 +100,7 @@ function computeSafeParents(rows: Array<{ id?: number; parentId?: number | null;
 
 function formatDate(timestamp: number): string {
   try {
-    return new Date(timestamp).toLocaleDateString(localeDateCode(), {
+    return new Date(timestamp).toLocaleDateString('zh-CN', {
       year: 'numeric',
       month: '2-digit',
       day: '2-digit',
@@ -421,7 +424,7 @@ export function TreeTableView() {
         const id = await createEntry({
           title: parentId ? '新子条目' : '新词条',
           content: '',
-          category: 'concept',
+          category: '概念',
           parentId,
           order: entries.filter((entry) => entry.parentId === parentId).length,
           isConcept: false,
@@ -811,7 +814,7 @@ export function TreeTableView() {
                     <td className="h-8 px-2">
                       {row.entry ? (
                         <EditableCell
-                          value={row.entry.category}
+                          value={displayCategory(row.entry.category)}
                           onCommit={(value) => handleWorldField(row.entry!.id as number, 'category', value)}
                         />
                       ) : null}

@@ -163,6 +163,10 @@ export interface Country {
   culture: string
   flagUrl?: string
   headerUrl?: string
+  /** 地形地貌图片（山脉、河流、海岸等）。 */
+  terrainImages?: string[]
+  /** 人文环境图片（城市、建筑、服饰、民俗等）。 */
+  cultureImages?: string[]
   characters: number[]
   events: number[]
   /** 国家之间的关系投影；关系图写入时同步。 */

@@ -3,7 +3,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { useState, useEffect, type ReactNode } from 'react'
 import { initImageService } from '@/lib/image-service'
-import { LanguageTranslator } from '@/lib/i18n'
+import { repairEnglishDefaultDocuments } from '@/lib/repair-default-documents'
 
 export function Providers({ children }: { children: ReactNode }) {
   const [queryClient] = useState(
@@ -22,11 +22,11 @@ export function Providers({ children }: { children: ReactNode }) {
     initImageService().catch((err) => {
       console.warn('[Providers] initImageService failed:', err)
     })
+    void repairEnglishDefaultDocuments()
   }, [])
 
   return (
     <QueryClientProvider client={queryClient}>
-      <LanguageTranslator />
       {children}
     </QueryClientProvider>
   )

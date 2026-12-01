@@ -16,6 +16,7 @@ import {
   Globe2,
   ExternalLink,
   BookOpen,
+  Mail,
 } from "lucide-react"
 import { toast } from "sonner"
 import {
@@ -28,7 +29,6 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
 import { useSettings } from "@/lib/settings"
 import { useDevice } from "@/lib/use-device"
 import { useImportExport } from "@/components/shared/ImportExportUI"
-import { useLocale } from "@/lib/i18n"
 import packageJson from "../../../package.json"
 
 interface SettingsDialogProps {
@@ -43,6 +43,7 @@ const GITHUB_ACCOUNT = 'https://github.com/nekibud'
 const ORIGINAL_GITHUB = 'https://github.com/Pokanshuu'
 const ORIGINAL_REPO = 'https://github.com/Pokanshuu/simple-ocbak'
 const XHS_ID = '7439859280'
+const FEEDBACK_EMAIL = 'nekibuding@outlook.com'
 
 const TAB_ITEMS = [
   { value: "general", label: "通用", icon: Cpu },
@@ -124,7 +125,6 @@ export function SettingsDialog({
 }: SettingsDialogProps) {
   const { settings, updateSetting } = useSettings()
   const { isMobile } = useDevice()
-  const { locale, toggleLocale } = useLocale()
   const {
     handleExport,
     handleExportZip,
@@ -179,7 +179,7 @@ export function SettingsDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg max-md:max-w-[calc(100%-2rem)] p-0 overflow-hidden" showCloseButton={false}>
+      <DialogContent className="max-w-3xl sm:max-w-3xl max-md:max-w-[calc(100%-2rem)] p-0 max-h-[85vh] overflow-y-auto" showCloseButton={false}>
         <DialogHeader className="flex flex-row items-center gap-3 px-6 pt-6 pb-2">
           <DialogTitle>设置</DialogTitle>
         </DialogHeader>
@@ -242,17 +242,7 @@ export function SettingsDialog({
                   />
                 </div>
 
-                <div className="flex flex-col gap-2 border-t border-line pt-3">
-                  <span className="text-sm text-ink">语言</span>
-                  <button
-                    type="button"
-                    data-no-i18n
-                    onClick={toggleLocale}
-                    className="flex h-8 w-fit items-center gap-1 rounded border border-line px-3 text-xs text-ink-muted hover:border-line-hover hover:text-ink"
-                  >
-                    {locale === 'zh' ? '中文 / English' : 'English / 中文'}
-                  </button>
-                </div>
+
 
                 <div className="flex flex-col gap-2 border-t border-line pt-3">
                   <span className="text-sm text-ink">关系图鼠标模式</span>
@@ -402,156 +392,199 @@ export function SettingsDialog({
 
             {/* ---- about ---- */}
             <TabsContent value="about">
-              <div className="flex flex-col gap-5">
-                <div className="flex items-center justify-between">
-                  <span className="text-sm text-ink">版本</span>
-                  <span className="text-sm text-ink-muted font-mono">
-                    v{APP_VERSION} · local-first
-                  </span>
-                </div>
-                <div className="rounded border border-line p-3 text-xs leading-5 text-ink-muted">
-                  <p className="text-ink">OC editor — 原创角色与世界观创作工作台</p>
-                  <p className="mt-1">
+              <div className="flex flex-col gap-4">
+                {/* 产品信息 */}
+                <div className="rounded-xl border border-line bg-paper-card/40 p-4">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium text-ink">OC editor</p>
+                      <p className="mt-1 text-xs leading-5 text-ink-muted">
+                        原创角色与世界观创作工作台
+                      </p>
+                    </div>
+                    <span className="shrink-0 rounded-full border border-line px-2.5 py-1 text-[10px] font-mono text-ink-muted">
+                      v{APP_VERSION} · 本地优先
+                    </span>
+                  </div>
+                  <p className="mt-3 text-[11px] leading-5 text-ink-faint">
                     角色档案 · 世界观词条 · 关系图谱 · 树形表格 · 程序化世界地图
                   </p>
-                  <p className="mt-2 text-ink-faint">
+                  <p className="mt-1 text-[10px] leading-4 text-ink-faint">
                     Tauri v2 + Next.js + TypeScript + Dexie.js · MIT License
                   </p>
                 </div>
 
-                <div className="rounded-xl border border-line bg-paper-card/40 p-3">
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <p className="text-xs font-medium text-ink">OC editor 作者信息</p>
-                      <p className="mt-0.5 text-[10px] text-ink-faint">本软件当前维护者</p>
-                    </div>
-                    <span className="rounded-full border border-line px-2 py-0.5 text-[9px] text-ink-faint">
-                      OC editor
+                {/* 反馈入口 */}
+                <div className="rounded-xl border border-line bg-paper-card/40 p-4">
+                  <div className="flex items-start gap-3">
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-black/5 text-ink-muted dark:bg-white/5">
+                      <Mail size={17} strokeWidth={2} />
                     </span>
-                  </div>
-                  <div className="mt-3 rounded-lg bg-black/[0.03] px-3 py-2 dark:bg-white/[0.03]">
-                    <p className="text-sm font-medium text-ink">nekibud</p>
-                    <p className="text-[10px] text-ink-faint">作者 · 本软件维护者</p>
-                  </div>
-                  <div className="mt-2 space-y-2">
-                    <a
-                      href={GITHUB_REPO}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="flex items-center gap-2 rounded-lg px-1 py-1 text-xs text-ink-muted transition-colors hover:bg-black/5 hover:text-ink dark:hover:bg-white/5"
-                    >
-                      <Globe2 size={14} strokeWidth={2} className="shrink-0" />
-                      <span className="min-w-0 flex-1 truncate">GitHub 仓库 · nekibud/OC-editor</span>
-                      <ExternalLink size={12} strokeWidth={2} className="shrink-0" />
-                    </a>
-                    <a
-                      href={GITHUB_ACCOUNT}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="flex items-center gap-2 rounded-lg px-1 py-1 text-xs text-ink-muted transition-colors hover:bg-black/5 hover:text-ink dark:hover:bg-white/5"
-                    >
-                      <Globe2 size={14} strokeWidth={2} className="shrink-0" />
-                      <span className="min-w-0 flex-1 truncate">GitHub 账号 · @nekibud</span>
-                      <ExternalLink size={12} strokeWidth={2} className="shrink-0" />
-                    </a>
-                    <div className="flex items-center gap-2 rounded-lg px-1 py-1">
-                      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-black/5 text-ink-muted dark:bg-white/5">
-                        <Music2 size={14} strokeWidth={2} />
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <p className="text-xs text-ink">抖音 · nekibud</p>
-                        <p className="text-[10px] text-ink-faint">抖音号 1940329644</p>
-                      </div>
-                      <button
-                        onClick={() => copyAccount('1940329644', '抖音号')}
-                        className="flex h-7 items-center gap-1 rounded-lg border border-line px-2 text-[10px] text-ink-muted hover:border-line-hover hover:text-ink"
-                        title="复制抖音号"
-                      >
-                        <Copy size={11} strokeWidth={2} />
-                        复制
-                      </button>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-medium text-ink">问题反馈</p>
+                      <p className="mt-0.5 text-[11px] leading-5 text-ink-faint">
+                        Bug、功能建议、数据异常都可以发邮件。
+                      </p>
                     </div>
-                    <div className="flex items-center gap-2 rounded-lg px-1 py-1">
-                      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-black/5 text-ink-muted dark:bg-white/5">
-                        <Tv size={14} strokeWidth={2} />
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <p className="text-xs text-ink">哔哩哔哩 · nekibud</p>
-                        <p className="text-[10px] text-ink-faint">B站账号</p>
-                      </div>
-                      <button
-                        onClick={() => copyAccount('nekibud', 'B站账号')}
-                        className="flex h-7 items-center gap-1 rounded-lg border border-line px-2 text-[10px] text-ink-muted hover:border-line-hover hover:text-ink"
-                        title="复制 B 站账号"
-                      >
-                        <Copy size={11} strokeWidth={2} />
-                        复制
-                      </button>
-                    </div>
+                  </div>
+                  <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center">
+                    <a
+                      href={`mailto:${FEEDBACK_EMAIL}`}
+                      className="flex min-w-0 flex-1 items-center gap-2 rounded-lg border border-line bg-white/50 px-3 py-2 text-xs text-ink transition-colors hover:border-line-hover hover:bg-white/70 dark:bg-white/[0.04] dark:hover:bg-white/[0.07]"
+                    >
+                      <Mail size={14} strokeWidth={2} className="shrink-0 text-ink-muted" />
+                      <span className="min-w-0 flex-1 truncate">{FEEDBACK_EMAIL}</span>
+                      <ExternalLink size={12} strokeWidth={2} className="shrink-0 text-ink-faint" />
+                    </a>
+                    <button
+                      onClick={() => copyAccount(FEEDBACK_EMAIL, '反馈邮箱')}
+                      className="flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-line px-3 text-[11px] text-ink-muted transition-colors hover:border-line-hover hover:text-ink"
+                      title="复制反馈邮箱"
+                    >
+                      <Copy size={12} strokeWidth={2} />
+                      复制邮箱
+                    </button>
                   </div>
                 </div>
 
-                <div className="rounded-xl border border-line bg-paper-card/40 p-3">
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <p className="text-xs font-medium text-ink">开源作者信息</p>
-                      <p className="mt-0.5 text-[10px] text-ink-faint">原始开源项目作者</p>
-                    </div>
-                    <span className="rounded-full border border-line px-2 py-0.5 text-[9px] text-ink-faint">
-                      开源来源
-                    </span>
-                  </div>
-                  <div className="mt-3 rounded-lg bg-black/[0.03] px-3 py-2 dark:bg-white/[0.03]">
-                    <p className="text-sm font-medium text-ink">Pokanshuu</p>
-                    <p className="text-[10px] text-ink-faint">开源作者 · simple-ocbak</p>
-                  </div>
-                  <div className="mt-2 space-y-2">
-                    <a
-                      href={ORIGINAL_GITHUB}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="flex items-center gap-2 rounded-lg px-1 py-1 text-xs text-ink-muted transition-colors hover:bg-black/5 hover:text-ink dark:hover:bg-white/5"
-                    >
-                      <Globe2 size={14} strokeWidth={2} className="shrink-0" />
-                      <span className="min-w-0 flex-1 truncate">GitHub 账号 · @Pokanshuu</span>
-                      <ExternalLink size={12} strokeWidth={2} className="shrink-0" />
-                    </a>
-                    <a
-                      href={ORIGINAL_REPO}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="flex items-center gap-2 rounded-lg px-1 py-1 text-xs text-ink-muted transition-colors hover:bg-black/5 hover:text-ink dark:hover:bg-white/5"
-                    >
-                      <Globe2 size={14} strokeWidth={2} className="shrink-0" />
-                      <span className="min-w-0 flex-1 truncate">开源库 · simple-ocbak</span>
-                      <ExternalLink size={12} strokeWidth={2} className="shrink-0" />
-                    </a>
-                    <div className="flex items-center gap-2 rounded-lg px-1 py-1">
-                      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-black/5 text-ink-muted dark:bg-white/5">
-                        <BookOpen size={14} strokeWidth={2} />
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <p className="text-xs text-ink">小红书 · Pokanshuu</p>
-                        <p className="text-[10px] text-ink-faint">小红书号 {XHS_ID}</p>
+                {/* 作者信息：两列，避免纵向堆叠 */}
+                <div className="grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(280px,1fr))]">
+                  <section className="flex min-w-0 flex-col rounded-xl border border-line bg-paper-card/40 p-4">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium text-ink">OC editor 作者信息</p>
+                        <p className="mt-0.5 text-[10px] text-ink-faint">本软件当前维护者</p>
                       </div>
-                      <button
-                        onClick={() => copyAccount(XHS_ID, '小红书号')}
-                        className="flex h-7 items-center gap-1 rounded-lg border border-line px-2 text-[10px] text-ink-muted hover:border-line-hover hover:text-ink"
-                        title="复制小红书号"
-                      >
-                        <Copy size={11} strokeWidth={2} />
-                        复制
-                      </button>
+                      <span className="shrink-0 rounded-full border border-line px-2 py-0.5 text-[9px] text-ink-faint">
+                        OC editor
+                      </span>
                     </div>
-                  </div>
+                    <div className="mt-3 rounded-lg bg-black/[0.03] px-3 py-2.5 dark:bg-white/[0.03]">
+                      <p className="text-sm font-medium text-ink">nekibud</p>
+                      <p className="mt-0.5 text-[10px] text-ink-faint">作者 · 本软件维护者</p>
+                    </div>
+                    <div className="mt-3 flex flex-col gap-1">
+                      <a
+                        href={GITHUB_REPO}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-xs text-ink-muted transition-colors hover:bg-black/5 hover:text-ink dark:hover:bg-white/5"
+                      >
+                        <Globe2 size={14} strokeWidth={2} className="shrink-0" />
+                        <span className="min-w-0 flex-1 truncate">GitHub 仓库 · nekibud/OC-editor</span>
+                        <ExternalLink size={12} strokeWidth={2} className="shrink-0" />
+                      </a>
+                      <a
+                        href={GITHUB_ACCOUNT}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-xs text-ink-muted transition-colors hover:bg-black/5 hover:text-ink dark:hover:bg-white/5"
+                      >
+                        <Globe2 size={14} strokeWidth={2} className="shrink-0" />
+                        <span className="min-w-0 flex-1 truncate">GitHub 账号 · @nekibud</span>
+                        <ExternalLink size={12} strokeWidth={2} className="shrink-0" />
+                      </a>
+                      <div className="flex items-center gap-2 rounded-lg px-2 py-1.5">
+                        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-black/5 text-ink-muted dark:bg-white/5">
+                          <Music2 size={14} strokeWidth={2} />
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-xs text-ink">抖音 · nekibud</p>
+                          <p className="mt-0.5 text-[10px] text-ink-faint">抖音号 1940329644</p>
+                        </div>
+                        <button
+                          onClick={() => copyAccount('1940329644', '抖音号')}
+                          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-line text-[10px] text-ink-muted transition-colors hover:border-line-hover hover:text-ink"
+                          title="复制抖音号"
+                        >
+                          <Copy size={11} strokeWidth={2} />
+                          <span className="sr-only">复制</span>
+                        </button>
+                      </div>
+                      <div className="flex items-center gap-2 rounded-lg px-2 py-1.5">
+                        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-black/5 text-ink-muted dark:bg-white/5">
+                          <Tv size={14} strokeWidth={2} />
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-xs text-ink">哔哩哔哩 · nekibud</p>
+                          <p className="mt-0.5 text-[10px] text-ink-faint">B站账号</p>
+                        </div>
+                        <button
+                          onClick={() => copyAccount('nekibud', 'B站账号')}
+                          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-line text-[10px] text-ink-muted transition-colors hover:border-line-hover hover:text-ink"
+                          title="复制 B 站账号"
+                        >
+                          <Copy size={11} strokeWidth={2} />
+                          <span className="sr-only">复制</span>
+                        </button>
+                      </div>
+                    </div>
+                  </section>
+
+                  <section className="flex min-w-0 flex-col rounded-xl border border-line bg-paper-card/40 p-4">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium text-ink">开源作者信息</p>
+                        <p className="mt-0.5 text-[10px] text-ink-faint">原始开源项目作者</p>
+                      </div>
+                      <span className="shrink-0 rounded-full border border-line px-2 py-0.5 text-[9px] text-ink-faint">
+                        开源来源
+                      </span>
+                    </div>
+                    <div className="mt-3 rounded-lg bg-black/[0.03] px-3 py-2.5 dark:bg-white/[0.03]">
+                      <p className="text-sm font-medium text-ink">Pokanshuu</p>
+                      <p className="mt-0.5 text-[10px] text-ink-faint">开源作者 · simple-ocbak</p>
+                    </div>
+                    <div className="mt-3 flex flex-col gap-1">
+                      <a
+                        href={ORIGINAL_GITHUB}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-xs text-ink-muted transition-colors hover:bg-black/5 hover:text-ink dark:hover:bg-white/5"
+                      >
+                        <Globe2 size={14} strokeWidth={2} className="shrink-0" />
+                        <span className="min-w-0 flex-1 truncate">GitHub 账号 · @Pokanshuu</span>
+                        <ExternalLink size={12} strokeWidth={2} className="shrink-0" />
+                      </a>
+                      <a
+                        href={ORIGINAL_REPO}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-xs text-ink-muted transition-colors hover:bg-black/5 hover:text-ink dark:hover:bg-white/5"
+                      >
+                        <Globe2 size={14} strokeWidth={2} className="shrink-0" />
+                        <span className="min-w-0 flex-1 truncate">开源库 · simple-ocbak</span>
+                        <ExternalLink size={12} strokeWidth={2} className="shrink-0" />
+                      </a>
+                      <div className="flex items-center gap-2 rounded-lg px-2 py-1.5">
+                        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-black/5 text-ink-muted dark:bg-white/5">
+                          <BookOpen size={14} strokeWidth={2} />
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-xs text-ink">小红书 · Pokanshuu</p>
+                          <p className="mt-0.5 text-[10px] text-ink-faint">小红书号 {XHS_ID}</p>
+                        </div>
+                        <button
+                          onClick={() => copyAccount(XHS_ID, '小红书号')}
+                          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-line text-[10px] text-ink-muted transition-colors hover:border-line-hover hover:text-ink"
+                          title="复制小红书号"
+                        >
+                          <Copy size={11} strokeWidth={2} />
+                          <span className="sr-only">复制</span>
+                        </button>
+                      </div>
+                    </div>
+                  </section>
                 </div>
 
-                <p className="text-[11px] leading-5 text-ink-faint">
-                  OC editor 是在原始开源项目基础上继续开发的版本。上方已按「OC editor 作者信息」和「开源作者信息」分开标注。
-                </p>
-                <p className="text-[11px] text-ink-faint">
-                  本软件运行时完全离线；上面的 GitHub / 小红书链接只有点击时才会由系统浏览器打开。
-                </p>
+                <div className="rounded-lg border border-line/70 bg-paper-card/20 px-3 py-2.5">
+                  <p className="text-[11px] leading-5 text-ink-faint">
+                    OC editor 是在原始开源项目基础上继续开发的版本，上方已按「OC editor 作者信息」和「开源作者信息」分开标注。
+                  </p>
+                  <p className="mt-1 text-[11px] leading-5 text-ink-faint">
+                    本软件运行时完全离线；GitHub、小红书等链接只有点击时才会由系统浏览器打开。
+                  </p>
+                </div>
               </div>
             </TabsContent>
           </div>

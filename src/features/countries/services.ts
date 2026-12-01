@@ -19,6 +19,10 @@ function buildDefaultCountry(data: CountryFormData, overrides: Partial<Country> 
     system: data.system,
     geography: data.geography,
     culture: data.culture,
+    flagUrl: data.flagUrl,
+    headerUrl: data.headerUrl,
+    terrainImages: data.terrainImages ?? [],
+    cultureImages: data.cultureImages ?? [],
     characters: data.characters ?? [],
     events: data.events ?? [],
     relatedNations: data.relatedNations ?? [],
@@ -69,7 +73,7 @@ export async function updateCountry(id: number, data: Partial<CountryFormData>):
   }
 
   type FieldKey = keyof CountryFormData
-  const fields: FieldKey[] = ['name', 'accentColor', 'parentId', 'description', 'system', 'geography', 'culture', 'flagUrl', 'headerUrl']
+  const fields: FieldKey[] = ['name', 'accentColor', 'parentId', 'description', 'system', 'geography', 'culture', 'flagUrl', 'headerUrl', 'terrainImages', 'cultureImages']
 
   for (const field of fields) {
     const newValue = data[field]

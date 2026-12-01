@@ -129,7 +129,7 @@ export function WorldLayout({ onMentionClick, onCharacterCount, selectedEntryId,
     const data: WorldFormData = {
       title: entryTitle,
       content: '',
-      category: 'concept',
+      category: '概念',
       parentId,
       order: 0,
       isConcept: false,
@@ -239,8 +239,8 @@ export function WorldLayout({ onMentionClick, onCharacterCount, selectedEntryId,
 
    const treePanel = (
     <div className="flex h-full flex-col border-r border-line bg-paper-alt max-md:pt-[var(--safe-top)]">
-      <div className="flex items-center justify-between border-b border-line px-3 py-3">
-        <div className="flex items-center gap-2">
+      <div className="flex items-center justify-between gap-2 border-b border-line px-3 py-2.5">
+        <div className="flex min-w-0 items-center gap-1.5">
           {isMobile ? (
             <button onClick={() => setShowMobileTree(false)} className="flex h-9 w-9 items-center justify-center rounded text-ink-muted transition-colors hover:text-ink active:bg-black/8 dark:active:bg-white/8">
               <ChevronLeft size={16} strokeWidth={2} />
@@ -255,17 +255,18 @@ export function WorldLayout({ onMentionClick, onCharacterCount, selectedEntryId,
               {treeCollapsed ? <Menu size={16} strokeWidth={2} /> : <ChevronLeft size={16} strokeWidth={2} />}
             </button>
           ) : null}
-          <h2 className="text-lg text-ink font-serif font-bold">世界观</h2>
+          <h2 className="shrink-0 whitespace-nowrap text-base text-ink font-serif font-bold">世界观</h2>
         </div>
-        <div className="flex items-center gap-1">
+        <div className="flex shrink-0 items-center gap-1">
           <OcavExportButton
             actions={[{ id: 'world', label: '导出世界观', onSelect: handleExportWorld }]}
             label="导出"
             compact
+            className="!h-8 !w-8 justify-center !px-0 [&>span]:hidden"
           />
           <button
             onClick={() => handleCreate(null, '新词条')}
-            className="flex h-9 w-9 items-center justify-center rounded text-ink-muted transition-colors hover:text-ink hover:bg-black/5 dark:hover:bg-white/5 active:bg-black/8 dark:active:bg-white/8"
+            className="flex h-8 w-8 items-center justify-center rounded text-ink-muted transition-colors hover:text-ink hover:bg-black/5 dark:hover:bg-white/5 active:bg-black/8 dark:active:bg-white/8"
           >
             <Plus size={16} strokeWidth={2} />
           </button>
@@ -289,7 +290,7 @@ export function WorldLayout({ onMentionClick, onCharacterCount, selectedEntryId,
   return (
     <div className="flex h-full">
       {!isMobile ? (
-        <div className={`shrink-0 overflow-hidden transition-[width] duration-200 ease-in-out ${treeCollapsed ? 'w-0' : 'w-[200px]'}`}>
+        <div className={`shrink-0 overflow-hidden transition-[width] duration-200 ease-in-out ${treeCollapsed ? 'w-0' : 'w-[220px]'}`}>
           {treePanel}
         </div>
       ) : null}

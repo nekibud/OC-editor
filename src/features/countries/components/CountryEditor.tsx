@@ -15,6 +15,7 @@ import { Separator } from '@/components/ui/separator'
 import { RelatedItemsSelector } from '@/components/shared/RelatedItemsSelector'
 import type { RelatedItem } from '@/components/shared/RelatedItemsSelector'
 import { ProfileBannerEditor } from '@/components/shared/ProfileBannerEditor'
+import { ImageGallery } from '@/components/shared/ImageGallery'
 import { CustomEntryLinks } from '@/components/shared/CustomEntryLinks'
 
 interface CountryEditorProps {
@@ -129,6 +130,8 @@ function CountryEditorInner({
   const [name, setName] = useState(country.name)
   const [flagUrl, setFlagUrl] = useState(country.flagUrl ?? '')
   const [headerUrl, setHeaderUrl] = useState(country.headerUrl ?? '')
+  const [terrainImages, setTerrainImages] = useState<string[]>(country.terrainImages ?? [])
+  const [cultureImages, setCultureImages] = useState<string[]>(country.cultureImages ?? [])
   const [saving, setSaving] = useState(false)
   const [editableCharIds, setEditableCharIds] = useState<number[]>(country.characters)
   const [editableEventIds, setEditableEventIds] = useState<number[]>(country.events)
@@ -209,6 +212,8 @@ function CountryEditorInner({
         culture: country.culture,
         flagUrl,
         headerUrl,
+        terrainImages,
+        cultureImages,
         characters: editableCharIds,
         events: editableEventIds,
         relatedNations,
@@ -219,7 +224,7 @@ function CountryEditorInner({
     } finally {
       setSaving(false)
     }
-  }, [country.id, country.parentId, country.system, country.geography, country.culture, name, flagUrl, headerUrl, editableCharIds, editableEventIds, relatedNations, relatedNationLabels, relatedEventLabels, tags])
+  }, [country.id, country.parentId, country.system, country.geography, country.culture, name, flagUrl, headerUrl, terrainImages, cultureImages, editableCharIds, editableEventIds, relatedNations, relatedNationLabels, relatedEventLabels, tags])
 
   useEffect(() => {
     if (skipInitialAutosaveRef.current) {
@@ -336,6 +341,54 @@ function CountryEditorInner({
               onCharacterCount={onCharacterCount}
               onWikiLinkClick={onWikiLinkClick}
             />
+          </section>
+
+          <Separator />
+
+          {/* 地形地貌 / 人文环境图片 */}
+          <section>
+            <div className="mb-3 flex items-end justify-between gap-3">
+              <div>
+                <h3 className="text-base text-ink">地理与人文图集</h3>
+                <p className="mt-1 text-[11px] text-ink-faint">
+                  分别存放地形地貌与城市、建筑、服饰、民俗等参考图。
+                </p>
+              </div>
+            </div>
+            <div className="grid gap-4 md:grid-cols-2">
+              <div className="rounded-xl border border-line bg-paper-card/30 p-3">
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <h4 className="text-sm text-ink">地形地貌</h4>
+                  <span className="text-[10px] text-ink-faint">山脉 · 河流 · 海岸</span>
+                </div>
+                <ImageGallery
+                  mode="grid"
+                  images={terrainImages}
+                  columns={2}
+                  thumbnailAspect="landscape"
+                  onAdd={(path) => setTerrainImages((prev) => [...prev, path])}
+                  onRemove={(index) =>
+                    setTerrainImages((prev) => prev.filter((_, i) => i !== index))
+                  }
+                />
+              </div>
+              <div className="rounded-xl border border-line bg-paper-card/30 p-3">
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <h4 className="text-sm text-ink">人文环境</h4>
+                  <span className="text-[10px] text-ink-faint">城市 · 建筑 · 民俗</span>
+                </div>
+                <ImageGallery
+                  mode="grid"
+                  images={cultureImages}
+                  columns={2}
+                  thumbnailAspect="landscape"
+                  onAdd={(path) => setCultureImages((prev) => [...prev, path])}
+                  onRemove={(index) =>
+                    setCultureImages((prev) => prev.filter((_, i) => i !== index))
+                  }
+                />
+              </div>
+            </div>
           </section>
 
           <Separator />

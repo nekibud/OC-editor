@@ -1,12 +1,13 @@
 'use client'
 
-import { useState, useRef, useCallback } from 'react'
+import { useState, useRef, useCallback, useId } from 'react'
 import { Plus, ChevronLeft, ChevronRight, Trash2, ImageIcon, Loader2, Download } from 'lucide-react'
 import { resolveImageUrl, saveBlobToDisk } from '@/lib/image-service'
 import { downloadMedia } from '@/lib/download'
 import { convertHeifToJpeg } from '@/lib/image-heif'
 import { FullscreenViewer } from './FullscreenViewer'
 import { ImageCropper } from './ImageCropper'
+import { toast } from 'sonner'
 
 interface ImageGalleryProps {
   images: string[]
@@ -14,6 +15,8 @@ interface ImageGalleryProps {
   onAdd?: (path: string) => void
   onRemove?: (index: number) => void
   columns?: number
+  /** 缩略图比例；landscape 更适合风景/场景图。 */
+  thumbnailAspect?: 'square' | 'landscape'
   enableCrop?: boolean
   cropAspect?: number
 }
@@ -23,6 +26,8 @@ export function ImageGallery({
   mode,
   onAdd,
   onRemove,
+  columns = 4,
+  thumbnailAspect = 'square',
   enableCrop = false,
   cropAspect,
 }: ImageGalleryProps) {
@@ -36,43 +41,50 @@ export function ImageGallery({
   const touchSwipingRef = useRef(false)
   const mouseStartRef = useRef<{ x: number; y: number } | null>(null)
   const mouseDraggingRef = useRef(false)
+  const fileInputRef = useRef<HTMLInputElement>(null)
+  const fileInputId = useId()
 
-  async function triggerFileUpload() {
+  function triggerFileUpload(): void {
     if (!onAdd) return
-    const input = document.createElement('input')
-    input.type = 'file'
-    input.accept = 'image/*'
-    input.onchange = async () => {
-      const file = input.files?.[0]
-      if (!file) return
+    fileInputRef.current?.click()
+  }
 
-      if (enableCrop) {
-        if (rawFileUrl) URL.revokeObjectURL(rawFileUrl)
-        // 立即打开裁剪器，不等待 HEIF 转换
-        const initialUrl = URL.createObjectURL(file)
-        setRawFileUrl(initialUrl)
-        setCropperOpen(true)
-        // 后台异步转换 HEIF → JPEG
-        setConverting(true)
-        convertHeifToJpeg(file).then((converted) => {
-          URL.revokeObjectURL(initialUrl)
-          setRawFileUrl(URL.createObjectURL(converted))
-          setConverting(false)
-        }).catch((err) => {
-          console.warn('[ImageGallery] HEIF conversion failed:', err)
-          setConverting(false)
-        })
-      } else {
-        setUploading(true)
-        try {
-          const url = await saveBlobToDisk(file, 'gallery')
-          onAdd(url)
-        } finally {
-          setUploading(false)
-        }
+  async function handleFileInputChange(
+    event: React.ChangeEvent<HTMLInputElement>,
+  ): Promise<void> {
+    const file = event.target.files?.[0]
+    // 允许连续选择同一张图片。
+    event.target.value = ''
+    if (!file || !onAdd) return
+
+    if (enableCrop) {
+      if (rawFileUrl) URL.revokeObjectURL(rawFileUrl)
+      // 立即打开裁剪器，不等待 HEIF 转换
+      const initialUrl = URL.createObjectURL(file)
+      setRawFileUrl(initialUrl)
+      setCropperOpen(true)
+      // 后台异步转换 HEIF → JPEG
+      setConverting(true)
+      convertHeifToJpeg(file).then((converted) => {
+        URL.revokeObjectURL(initialUrl)
+        setRawFileUrl(URL.createObjectURL(converted))
+        setConverting(false)
+      }).catch((err) => {
+        console.warn('[ImageGallery] HEIF conversion failed:', err)
+        setConverting(false)
+      })
+    } else {
+      setUploading(true)
+      try {
+        const url = await saveBlobToDisk(file, 'gallery')
+        onAdd(url)
+      } catch (error) {
+        console.error('[ImageGallery] save failed:', error)
+        toast.error('图片保存失败，请重试')
+      } finally {
+        setUploading(false)
       }
     }
-    input.click()
   }
 
   async function handleCropComplete(blob: Blob) {
@@ -311,19 +323,39 @@ export function ImageGallery({
   return (
     <div className="relative">
       {images.length === 0 ? (
-        <div className="flex h-32 flex-col items-center justify-center gap-2 rounded-md border border-dashed border-line bg-paper-card">
-          <ImageIcon size={20} strokeWidth={2} className="text-ink-faint" />
-          <span className="text-xs text-ink-faint">暂无图片</span>
-        </div>
+        onAdd ? (
+          <label
+            htmlFor={fileInputId}
+            className="flex h-32 w-full cursor-pointer flex-col items-center justify-center gap-2 rounded-md border border-dashed border-line bg-paper-card transition-colors hover:border-line-hover"
+          >
+            <ImageIcon size={20} strokeWidth={2} className="text-ink-faint" />
+            <span className="text-xs text-ink-faint">点击添加图片</span>
+          </label>
+        ) : (
+          <div className="flex h-32 w-full flex-col items-center justify-center gap-2 rounded-md border border-dashed border-line bg-paper-card">
+            <ImageIcon size={20} strokeWidth={2} className="text-ink-faint" />
+            <span className="text-xs text-ink-faint">暂无图片</span>
+          </div>
+        )
       ) : (
-        <div className="grid grid-cols-4 gap-2">
+        <div
+          className="grid gap-2"
+          style={{ gridTemplateColumns: `repeat(${Math.max(1, columns)}, minmax(0, 1fr))` }}
+        >
           {images.map((url, idx) => (
-            <div key={idx} className="group relative aspect-square overflow-hidden rounded-md bg-paper-card">
+            <div
+              key={idx}
+              className={`group relative overflow-hidden rounded-md bg-paper-card ${
+                thumbnailAspect === 'landscape' ? 'aspect-[4/3]' : 'aspect-square'
+              }`}
+            >
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={resolveImageUrl(url)}
                 alt=""
-                className="h-full w-full cursor-pointer object-cover"
+                className={`h-full w-full cursor-pointer ${
+                  thumbnailAspect === 'landscape' ? 'object-contain' : 'object-cover'
+                }`}
                 onClick={() => setViewerIndex(idx)}
                 onError={(e) => {
                   (e.target as HTMLImageElement).src = '/images/defaults/character-avatar.svg'
@@ -349,13 +381,24 @@ export function ImageGallery({
         </div>
       )}
       {onAdd ? (
-        <button
-          onClick={triggerFileUpload}
-          className="mt-2 flex h-9 w-full items-center justify-center gap-1.5 rounded-md border border-dashed border-line bg-paper-card text-sm text-ink-faint transition-colors hover:border-line-hover"
+        <label
+          htmlFor={fileInputId}
+          className="mt-2 flex h-9 w-full cursor-pointer items-center justify-center gap-1.5 rounded-md border border-dashed border-line bg-paper-card text-sm text-ink-faint transition-colors hover:border-line-hover"
         >
           <Plus size={16} strokeWidth={2} />
           <span>添加图片</span>
-        </button>
+        </label>
+      ) : null}
+
+      {onAdd ? (
+        <input
+          ref={fileInputRef}
+          id={fileInputId}
+          type="file"
+          accept="image/*"
+          className="sr-only"
+          onChange={(event) => void handleFileInputChange(event)}
+        />
       ) : null}
 
       {viewerIndex !== null ? (

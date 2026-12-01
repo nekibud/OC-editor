@@ -467,17 +467,21 @@ export function WorldTree({
   return (
     <div className="flex h-full flex-col border-r border-line bg-paper-alt">
       {tree.length === 0 ? (
-        <div className="flex flex-1 items-center justify-center px-4">
-          <div className="text-center">
-            <p className="text-xs text-ink-faint mb-2">暂无词条</p>
-            <button
-              onClick={() => onCreate(null, '新词条')}
-              className="touch-feedback flex items-center gap-1 mx-auto rounded border border-line bg-paper-card px-3 py-1.5 text-sm text-ink-muted hover:text-ink hover:border-line-hover transition-colors"
-            >
-              <Plus size={14} strokeWidth={2} />
-              <span>创建词条</span>
-            </button>
-          </div>
+        <div className="flex flex-1 flex-col items-center justify-center px-4 pb-12 text-center">
+          <span className="mb-3 flex h-10 w-10 items-center justify-center rounded-full border border-line bg-paper-card/60 text-ink-faint">
+            <FileText size={18} strokeWidth={2} />
+          </span>
+          <p className="text-sm text-ink">还没有词条</p>
+          <p className="mt-1 max-w-[150px] text-[11px] leading-5 text-ink-faint">
+            创建第一个词条，开始搭建你的世界观。
+          </p>
+          <button
+            onClick={() => onCreate(null, '新词条')}
+            className="touch-feedback mt-3 flex items-center gap-1.5 rounded-lg border border-line bg-paper-card px-3.5 py-2 text-xs text-ink-muted transition-colors hover:border-line-hover hover:text-ink"
+          >
+            <Plus size={14} strokeWidth={2} />
+            <span>创建词条</span>
+          </button>
         </div>
       ) : (
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
