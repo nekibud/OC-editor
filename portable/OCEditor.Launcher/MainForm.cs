@@ -74,6 +74,108 @@ internal sealed class MainForm : Form
         return Path.Combine(localAppData, "OC editor", "WebView2");
     }
 
+    /// <summary>
+    /// 上次异常退出可能留下 WebView2 子进程，继续占用同一个 profile，
+    /// 下一次启动就会出现 IndexedDB backing store / Unknown Hard Error。
+    /// 只结束命令行里明确指向本应用 user-data-dir 的 msedgewebview2 进程。
+    /// </summary>
+    private static void KillStaleWebViewProcesses(string userDataFolder)
+    {
+        try
+        {
+            var escaped = userDataFolder.Replace("'", "''");
+            var script =
+                "$ErrorActionPreference='SilentlyContinue'; " +
+                $"$p='{escaped}'; " +
+                "Get-CimInstance Win32_Process -Filter \"Name='msedgewebview2.exe'\" | " +
+                "Where-Object { $_.CommandLine -and $_.CommandLine.IndexOf($p,[StringComparison]::OrdinalIgnoreCase) -ge 0 } | " +
+                "ForEach-Object { Stop-Process -Id $_.ProcessId -Force }";
+            var info = new ProcessStartInfo("powershell.exe")
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                WindowStyle = ProcessWindowStyle.Hidden,
+            };
+            info.ArgumentList.Add("-NoProfile");
+            info.ArgumentList.Add("-NonInteractive");
+            info.ArgumentList.Add("-ExecutionPolicy");
+            info.ArgumentList.Add("Bypass");
+            info.ArgumentList.Add("-Command");
+            info.ArgumentList.Add(script);
+            using var process = Process.Start(info);
+            if (process is null) return;
+            if (!process.WaitForExit(6000))
+            {
+                try { process.Kill(entireProcessTree: true); } catch { }
+            }
+            LauncherLog.Write($"stale WebView2 cleanup finished (exit={process.ExitCode})");
+        }
+        catch (Exception error)
+        {
+            LauncherLog.Write($"stale WebView2 cleanup failed: {error.Message}");
+        }
+    }
+
+    /// <summary>
+    /// 异常退出可能留下 LevelDB 的残留 LOCK 文件。确认没有本应用 WebView2
+    /// 进程后清理这些零字节锁，避免 IndexedDB backing store 打不开。
+    /// </summary>
+    private static void ClearStaleLevelDbLocks(string userDataFolder)
+    {
+        var roots = new[]
+        {
+            Path.Combine(userDataFolder, "EBWebView", "Default", "IndexedDB"),
+            Path.Combine(userDataFolder, "EBWebView", "Default", "Local Storage", "leveldb"),
+            Path.Combine(userDataFolder, "EBWebView", "Default", "Session Storage"),
+        };
+        foreach (var root in roots)
+        {
+            try
+            {
+                if (!Directory.Exists(root)) continue;
+                foreach (var file in Directory.EnumerateFiles(root, "LOCK", SearchOption.AllDirectories))
+                {
+                    try
+                    {
+                        File.Delete(file);
+                        LauncherLog.Write($"removed stale leveldb lock: {file}");
+                    }
+                    catch (Exception error)
+                    {
+                        LauncherLog.Write($"could not remove lock {file}: {error.Message}");
+                    }
+                }
+            }
+            catch (Exception error)
+            {
+                LauncherLog.Write($"scan locks under {root} failed: {error.Message}");
+            }
+        }
+    }
+    private static async Task<CoreWebView2Environment> CreateEnvironmentWithRetryAsync(
+        string userDataFolder,
+        CoreWebView2EnvironmentOptions options)
+    {
+        try
+        {
+            return await CoreWebView2Environment.CreateAsync(null, userDataFolder, options);
+        }
+        catch (WebView2RuntimeNotFoundException)
+        {
+            throw;
+        }
+        catch (Exception error)
+        {
+            LauncherLog.Write($"WebView2 environment first attempt failed: {error}");
+            // 先清 LevelDB LOCK；只有 profile 已被占用时才清残留 WebView2 进程。
+            ClearStaleLevelDbLocks(userDataFolder);
+            KillStaleWebViewProcesses(userDataFolder);
+            ClearStaleLevelDbLocks(userDataFolder);
+            await Task.Delay(800);
+            LauncherLog.Write("retrying WebView2 environment");
+            return await CoreWebView2Environment.CreateAsync(null, userDataFolder, options);
+        }
+    }
     private static void CopyDirectory(string source, string target, bool overwrite)
     {
         var sourceRoot = new DirectoryInfo(source).FullName;
@@ -120,10 +222,21 @@ internal sealed class MainForm : Form
         return IndexedDbBytes(folder) >= 32 * 1024;
     }
 
+    private static string DataMarkerPath(string userDataFolder)
+    {
+        return Path.Combine(userDataFolder, ".oc-data-initialized");
+    }
+
     private static void MigrateLegacyDataIfNeeded(string userDataFolder)
     {
         try
         {
+            // 这个 profile 已经成功启动过：即使用户只建了一个很小的世界，也不能再被旧 profile 覆盖。
+            if (File.Exists(DataMarkerPath(userDataFolder)))
+            {
+                LauncherLog.Write("profile initialized marker present; skip legacy migration");
+                return;
+            }
             var targetBytes = IndexedDbBytes(userDataFolder);
             var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
             var sources = new List<string>
@@ -308,6 +421,7 @@ internal sealed class MainForm : Form
             // 旧目录保留不动，方便回滚；升级不会丢角色、关系、图片和动画。
             // MSIX 商店版额外迁移到包自己的 LocalState，避免 WebView2 子进程
             // 看不到被文件虚拟化的 %LOCALAPPDATA%\OC editor。
+            ClearStaleLevelDbLocks(userDataFolder);
             MigrateLegacyDataIfNeeded(userDataFolder);
 
             Directory.CreateDirectory(userDataFolder);
@@ -319,7 +433,7 @@ internal sealed class MainForm : Form
             };
 
             LauncherLog.Write("creating WebView2 environment");
-            _environment = await CoreWebView2Environment.CreateAsync(null, userDataFolder, options);
+            _environment = await CreateEnvironmentWithRetryAsync(userDataFolder, options);
             LauncherLog.Write("environment ready; ensuring core");
             await _webView.EnsureCoreWebView2Async(_environment);
             LauncherLog.Write("core ready");
@@ -370,6 +484,14 @@ internal sealed class MainForm : Form
                 _loading.Visible = false;
                 _webView.Visible = true;
                 _webView.BringToFront();
+                try
+                {
+                    File.WriteAllText(DataMarkerPath(userDataFolder), DateTime.UtcNow.ToString("O"));
+                }
+                catch (Exception markerError)
+                {
+                    LauncherLog.Write($"could not write profile marker: {markerError.Message}");
+                }
                 if (!args.IsSuccess)
                 {
                     MessageBox.Show(
