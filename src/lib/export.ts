@@ -32,17 +32,32 @@ export interface ExportPayload {
 
 export async function exportAllData(): Promise<ExportPayload> {
   const customSections = readAllCustomSections()
-  const [characters, events, countries, worldEntries, tags, periods, novels, maps, worlds] = await Promise.all([
-    db.characters.filter((c) => !c.deleted).toArray(),
-    db.events.filter((e) => !e.deleted).toArray(),
-    db.countries.filter((c) => !c.deleted).toArray(),
-    db.worldEntries.filter((w) => !w.deleted).toArray(),
-    db.tags.toArray(),
-    db.periods.filter((p) => !p.deleted).toArray(),
-    novelDb.novels.toArray(),
-    db.maps.filter((m) => !m.deleted).toArray(),
-    db.worlds.filter((w) => !w.deleted).toArray(),
-  ])
+  const [characters, events, countries, worldEntries, tags, periods, maps, worlds] =
+    await db.transaction(
+      'r',
+      [
+        db.characters,
+        db.events,
+        db.countries,
+        db.worldEntries,
+        db.tags,
+        db.periods,
+        db.maps,
+        db.worlds,
+      ],
+      async () =>
+        Promise.all([
+          db.characters.filter((c) => !c.deleted).toArray(),
+          db.events.filter((e) => !e.deleted).toArray(),
+          db.countries.filter((c) => !c.deleted).toArray(),
+          db.worldEntries.filter((w) => !w.deleted).toArray(),
+          db.tags.toArray(),
+          db.periods.filter((p) => !p.deleted).toArray(),
+          db.maps.filter((m) => !m.deleted).toArray(),
+          db.worlds.filter((w) => !w.deleted).toArray(),
+        ]),
+    )
+  const novels = await novelDb.novels.toArray()
 
   const mapsWithImages = await Promise.all(
     maps.map(async (map) => ({
@@ -88,7 +103,7 @@ export async function exportAllData(): Promise<ExportPayload> {
   }
 }
 
-export async function exportAllDataZip(): Promise<{ name: string; size: number }> {
+export async function exportAllDataZip(options?: { fileName?: string }): Promise<{ name: string; size: number }> {
   const data = await exportAllData()
   const date = new Date().toISOString().slice(0, 10)
   const manifest = {
@@ -130,7 +145,7 @@ export async function exportAllDataZip(): Promise<{ name: string; size: number }
     { name: 'manifest.json', data: JSON.stringify(manifest, null, 2) },
     { name: 'README.txt', data: readme },
   ])
-  const name = `oc-editor-backup-${date}.zip`
+  const name = options?.fileName ?? `oc-editor-backup-${date}.zip`
   downloadBlob(blob, name)
   return { name, size: blob.size }
 }

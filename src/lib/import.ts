@@ -312,28 +312,44 @@ export async function importData(
   }
 
   if (strategy === 'replace') {
-    await db.characters.clear()
-    await db.events.clear()
-    await db.countries.clear()
-    await db.worldEntries.clear()
-    await db.tags.clear()
-    await db.periods.clear()
-    await db.maps.clear()
-    await novelDb.novels.clear()
-    replaceAllCustomSections(customSectionRecords)
-    // 关系表也必须清空；否则旧关系会指向已被清掉的角色/国家。
-    await db.relations.clear()
+    // 主数据库用单个事务替换：任何一步失败都会整体回滚，不会出现“清空成功、写入失败”的空库。
+    await db.transaction(
+      'rw',
+      [
+        db.characters,
+        db.events,
+        db.countries,
+        db.worldEntries,
+        db.tags,
+        db.periods,
+        db.maps,
+        db.relations,
+      ],
+      async () => {
+        await db.characters.clear()
+        await db.events.clear()
+        await db.countries.clear()
+        await db.worldEntries.clear()
+        await db.tags.clear()
+        await db.periods.clear()
+        await db.maps.clear()
+        // 关系表也必须清空；否则旧关系会指向已被清掉的角色/国家。
+        await db.relations.clear()
 
-    await Promise.all([
-      characters.length > 0 ? db.characters.bulkAdd(characters as never[]) : Promise.resolve(),
-      events.length > 0 ? db.events.bulkAdd(events as never[]) : Promise.resolve(),
-      countries.length > 0 ? db.countries.bulkAdd(countries as never[]) : Promise.resolve(),
-      worldEntries.length > 0 ? db.worldEntries.bulkAdd(worldEntries as never[]) : Promise.resolve(),
-      records.tags.length > 0 ? db.tags.bulkAdd(records.tags as never[]) : Promise.resolve(),
-      periodRecords.length > 0 ? db.periods.bulkAdd(periodRecords as never[]) : Promise.resolve(),
-      mapRecords.length > 0 ? db.maps.bulkAdd(mapRecords as never[]) : Promise.resolve(),
-      novelRecords.length > 0 ? novelDb.novels.bulkAdd(novelRecords as never[]) : Promise.resolve(),
-    ])
+        await Promise.all([
+          characters.length > 0 ? db.characters.bulkAdd(characters as never[]) : Promise.resolve(),
+          events.length > 0 ? db.events.bulkAdd(events as never[]) : Promise.resolve(),
+          countries.length > 0 ? db.countries.bulkAdd(countries as never[]) : Promise.resolve(),
+          worldEntries.length > 0 ? db.worldEntries.bulkAdd(worldEntries as never[]) : Promise.resolve(),
+          records.tags.length > 0 ? db.tags.bulkAdd(records.tags as never[]) : Promise.resolve(),
+          periodRecords.length > 0 ? db.periods.bulkAdd(periodRecords as never[]) : Promise.resolve(),
+          mapRecords.length > 0 ? db.maps.bulkAdd(mapRecords as never[]) : Promise.resolve(),
+        ])
+      },
+    )
+    await novelDb.novels.clear()
+    if (novelRecords.length > 0) await novelDb.novels.bulkAdd(novelRecords as never[])
+    replaceAllCustomSections(customSectionRecords)
 
     // 备份里存的是实体上的关系投影，不是 relations 表；导入后重建一次，
     // 让关系图立刻拿到新 ID 下的边。

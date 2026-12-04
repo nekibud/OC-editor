@@ -26,6 +26,7 @@ import {
   type OcavSummary,
 } from '@/lib/ocav'
 import { readZip } from '@/lib/zip'
+import { latestSaveName, saveAllSnapshot } from '@/lib/save-all'
 
 const MERGE_OPTIONS: { value: MergeStrategy; label: string; description: string }[] = [
   { value: 'skip', label: '跳过重复', description: '仅添加不重名的数据，已有记录保持不变' },
@@ -87,13 +88,8 @@ export function useImportExport() {
     ocavInputRef.current?.click()
   }, [])
 
-  const handleFileSelected = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-    e.target.value = ''
-    if (!file) return
-
+  const processImportBuffer = useCallback(async (buffer: ArrayBuffer, preferReplace = false) => {
     try {
-      const buffer = await file.arrayBuffer()
       const head = new Uint8Array(buffer.slice(0, 4))
       const isZip = head[0] === 0x50 && head[1] === 0x4b
       let text: string
@@ -119,17 +115,46 @@ export function useImportExport() {
         return
       }
       const s = validateImportData(json)
+      if (
+        s.characters + s.events + s.countries + s.worldEntries + s.tags + s.periods + s.novels + s.maps ===
+        0
+      ) {
+        throw new Error('备份内容为空，已取消恢复')
+      }
       setPendingJson(json)
       setSummary(s)
       setPendingOcav(null)
       setOcavSummary(null)
-      setStrategy('skip')
+      setStrategy(preferReplace ? 'replace' : 'skip')
       setConfirmOpen(true)
     } catch (err) {
       const message = err instanceof Error ? err.message : '无效的数据格式'
       toast.error(message)
     }
   }, [])
+
+  const handleFileSelected = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    await processImportBuffer(await file.arrayBuffer())
+  }, [processImportBuffer])
+
+  const handleLatestRestore = useCallback(async () => {
+    try {
+      const name = await latestSaveName()
+      if (!name) throw new Error('还没有可恢复的保存文件')
+      toast.message('恢复前正在备份当前数据…')
+      await saveAllSnapshot('manual')
+      const response = await fetch(`https://saves.local/${encodeURIComponent(name)}`, {
+        cache: 'no-store',
+      })
+      if (!response.ok) throw new Error('读取最新保存文件失败')
+      await processImportBuffer(await response.arrayBuffer(), true)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : '读取最新保存失败')
+    }
+  }, [processImportBuffer])
 
   const handleConfirmImport = useCallback(async () => {
     if (!pendingJson && !pendingOcav) return
@@ -284,5 +309,5 @@ export function useImportExport() {
     </>
   )
 
-  return { handleExport, handleExportZip, handleImportClick, handleOcavImportClick, dialog }
+  return { handleExport, handleExportZip, handleImportClick, handleOcavImportClick, handleLatestRestore, dialog }
 }

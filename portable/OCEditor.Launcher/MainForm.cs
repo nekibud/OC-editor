@@ -32,6 +32,8 @@ internal sealed class MainForm : Form
     private const int APPMODEL_ERROR_NO_PACKAGE = 15700;
     private const int ERROR_INSUFFICIENT_BUFFER = 122;
 
+    private string? _userDataFolder;
+
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
     private static extern int GetCurrentPackageFamilyName(ref int packageFamilyNameLength, StringBuilder? packageFamilyName);
 
@@ -414,6 +416,7 @@ internal sealed class MainForm : Form
             var appUrl = $"{AppUrl}?v={File.GetLastWriteTimeUtc(Path.Combine(wwwroot, "index.html")).Ticks}";
 
             var userDataFolder = ResolveUserDataFolder();
+            _userDataFolder = userDataFolder;
             LauncherLog.Write($"user data folder: {userDataFolder} (packaged={GetPackageFamilyName() is not null})");
 
             // 0.18.1 及更早版本的产品名是 "OC Studio"，数据放在
@@ -451,6 +454,13 @@ internal sealed class MainForm : Form
             core.Settings.IsStatusBarEnabled = false;
             core.Settings.IsPasswordAutosaveEnabled = false;
             core.Settings.IsGeneralAutofillEnabled = false;
+            var savesFolder = SaveFolderPath();
+            Directory.CreateDirectory(savesFolder);
+            core.SetVirtualHostNameToFolderMapping(
+                "saves.local",
+                savesFolder,
+                CoreWebView2HostResourceAccessKind.Allow);
+
             core.Settings.IsWebMessageEnabled = true;
 
             core.WebMessageReceived += (_, args) => HandleWindowMessage(args.WebMessageAsJson);
@@ -459,6 +469,7 @@ internal sealed class MainForm : Form
             core.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All);
             core.WebResourceRequested += (_, args) =>
             {
+                if (TryServeLatestSave(args)) return;
                 if (IsAllowedUri(args.Request.Uri)) return;
                 args.Response = _environment!.CreateWebResourceResponse(
                     Stream.Null,
@@ -517,6 +528,53 @@ internal sealed class MainForm : Form
             {
                 var suggested = Path.GetFileName(args.ResultFilePath);
                 if (string.IsNullOrWhiteSpace(suggested)) suggested = "oc-editor-backup.zip";
+                if (suggested.StartsWith("oc-auto-save-", StringComparison.OrdinalIgnoreCase) ||
+                    suggested.StartsWith("oc-save-all-", StringComparison.OrdinalIgnoreCase))
+                {
+                    try
+                    {
+                        var saves = SaveFolderPath();
+                        Directory.CreateDirectory(saves);
+                        var finalPath = Path.Combine(saves, suggested);
+                        var partPath = finalPath + ".part";
+                        try { File.Delete(partPath); } catch { }
+                        args.ResultFilePath = partPath;
+                        args.Handled = true;
+                        var operation = args.DownloadOperation;
+                        operation.StateChanged += (_, __) =>
+                        {
+                            try
+                            {
+                                if (operation.State == CoreWebView2DownloadState.Completed)
+                                {
+                                    File.Move(partPath, finalPath, overwrite: true);
+                                    PruneSaveFolder();
+                                    PostSaveResult(true, suggested, finalPath, null);
+                                    LauncherLog.Write($"snapshot completed: {finalPath}");
+                                }
+                                else if (operation.State == CoreWebView2DownloadState.Interrupted)
+                                {
+                                    try { File.Delete(partPath); } catch { }
+                                    PostSaveResult(false, suggested, null, $"下载中断：{operation.InterruptReason}");
+                                    LauncherLog.Write($"snapshot interrupted: {suggested} ({operation.InterruptReason})");
+                                }
+                            }
+                            catch (Exception error)
+                            {
+                                try { File.Delete(partPath); } catch { }
+                                PostSaveResult(false, suggested, null, error.Message);
+                                LauncherLog.Write($"snapshot finalize failed: {error.Message}");
+                            }
+                        };
+                        LauncherLog.Write($"snapshot started: {suggested}");
+                    }
+                    catch (Exception error)
+                    {
+                        LauncherLog.Write($"auto save failed: {error.Message}");
+                        args.Cancel = true;
+                    }
+                    return;
+                }
                 using var dialog = new SaveFileDialog
                 {
                     Title = "保存文件",
@@ -596,6 +654,122 @@ internal sealed class MainForm : Form
         }
     }
 
+    private string SaveFolderPath()
+    {
+        var parent = Path.GetDirectoryName(_userDataFolder ?? string.Empty);
+        if (string.IsNullOrWhiteSpace(parent))
+        {
+            parent = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "OC editor");
+        }
+        return Path.Combine(parent, "saves");
+    }
+
+    private void OpenSaveFolder()
+    {
+        try
+        {
+            var folder = SaveFolderPath();
+            Directory.CreateDirectory(folder);
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = "explorer.exe",
+                Arguments = $"\"{folder}\"",
+                UseShellExecute = true,
+            });
+        }
+        catch (Exception error)
+        {
+            LauncherLog.Write($"open save folder failed: {error.Message}");
+        }
+    }
+
+    private void PostSaveResult(bool ok, string name, string? path, string? error)
+    {
+        try
+        {
+            _webView.CoreWebView2?.PostWebMessageAsJson(JsonSerializer.Serialize(new
+            {
+                type = "oc-save-result",
+                ok,
+                name,
+                path,
+                error,
+            }));
+        }
+        catch (Exception writeError)
+        {
+            LauncherLog.Write($"post save result failed: {writeError.Message}");
+        }
+    }
+
+    private bool TryServeLatestSave(CoreWebView2WebResourceRequestedEventArgs args)
+    {
+        try
+        {
+            if (!Uri.TryCreate(args.Request.Uri, UriKind.Absolute, out var uri)) return false;
+            if (!string.Equals(uri.AbsolutePath, "/__latest-save.zip", StringComparison.Ordinal)) return false;
+            var folder = SaveFolderPath();
+            var latest = Directory.Exists(folder)
+                ? Directory.GetFiles(folder, "oc-*.zip")
+                    .Select(path => new FileInfo(path))
+                    .OrderByDescending(file => file.LastWriteTimeUtc)
+                    .FirstOrDefault()
+                : null;
+            if (latest is null || _environment is null)
+            {
+                args.Response = _environment?.CreateWebResourceResponse(
+                    Stream.Null, 404, "Not Found", "Content-Type: text/plain\r\nCache-Control: no-store")!;
+                return true;
+            }
+            var stream = File.OpenRead(latest.FullName);
+            args.Response = _environment.CreateWebResourceResponse(
+                stream,
+                200,
+                "OK",
+                "Content-Type: application/zip\r\nCache-Control: no-store");
+            LauncherLog.Write($"serving latest save: {latest.FullName}");
+            return true;
+        }
+        catch (Exception error)
+        {
+            LauncherLog.Write($"serve latest save failed: {error.Message}");
+            return false;
+        }
+    }
+    private void PruneSaveFolder()
+    {
+        try
+        {
+            var folder = SaveFolderPath();
+            if (!Directory.Exists(folder)) return;
+            var files = Directory.EnumerateFiles(folder, "oc-*.zip")
+                .Select(path => new FileInfo(path))
+                .OrderByDescending(file => file.LastWriteTimeUtc)
+                .Skip(30)
+                .ToArray();
+            foreach (var file in files)
+            {
+                try { file.Delete(); } catch { }
+            }
+            // 崩溃可能留下未完成的 .part；只清理超过一小时的残片，避免删掉正在写的文件。
+            foreach (var part in Directory.EnumerateFiles(folder, "oc-*.zip.part"))
+            {
+                try
+                {
+                    var info = new FileInfo(part);
+                    if (DateTime.UtcNow - info.LastWriteTimeUtc > TimeSpan.FromHours(1)) info.Delete();
+                }
+                catch { }
+            }
+        }
+        catch (Exception error)
+        {
+            LauncherLog.Write($"prune save folder failed: {error.Message}");
+        }
+    }
+
     private void HandleWindowMessage(string json)
     {
         try
@@ -603,8 +777,46 @@ internal sealed class MainForm : Form
             using var document = JsonDocument.Parse(json);
             var root = document.RootElement;
             if (!root.TryGetProperty("type", out var type) ||
-                type.GetString() != "oc-window" ||
                 !root.TryGetProperty("action", out var actionElement))
+            {
+                return;
+            }
+            if (type.GetString() == "oc-save")
+            {
+                var action = actionElement.GetString();
+                if (action == "open")
+                {
+                    OpenSaveFolder();
+                }
+                else if (action == "latest")
+                {
+                    var folder = SaveFolderPath();
+                    var latest = Directory.Exists(folder)
+                        ? Directory.GetFiles(folder, "oc-*.zip")
+                            .Select(path => new FileInfo(path))
+                            .OrderByDescending(file => file.LastWriteTimeUtc)
+                            .FirstOrDefault()
+                        : null;
+                    _webView.CoreWebView2?.PostWebMessageAsJson(JsonSerializer.Serialize(new
+                    {
+                        type = "oc-latest-save",
+                        name = latest?.Name,
+                        path = latest?.FullName,
+                    }));
+                }
+                else if (action == "path")
+
+                {
+                    _webView.CoreWebView2?.PostWebMessageAsJson(
+                        JsonSerializer.Serialize(new
+                        {
+                            type = "oc-save-folder",
+                            path = SaveFolderPath(),
+                        }));
+                }
+                return;
+            }
+            if (type.GetString() != "oc-window")
             {
                 return;
             }
@@ -690,6 +902,7 @@ internal sealed class MainForm : Form
         if (string.IsNullOrWhiteSpace(uriText)) return false;
         if (!Uri.TryCreate(uriText, UriKind.Absolute, out var uri)) return false;
         if (uri.Scheme is "data" or "blob" or "about" or "devtools") return true;
+        if (string.Equals(uri.Host, "saves.local", StringComparison.OrdinalIgnoreCase)) return true;
         return string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
             && string.Equals(uri.Host, AppHost, StringComparison.OrdinalIgnoreCase);
     }

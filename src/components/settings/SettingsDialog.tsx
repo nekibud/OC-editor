@@ -17,6 +17,8 @@ import {
   ExternalLink,
   BookOpen,
   Mail,
+  Save,
+  FolderOpen,
 } from "lucide-react"
 import { toast } from "sonner"
 import {
@@ -30,6 +32,17 @@ import { useSettings } from "@/lib/settings"
 import { useDevice } from "@/lib/use-device"
 import { useImportExport } from "@/components/shared/ImportExportUI"
 import packageJson from "../../../package.json"
+import {
+  AUTO_SAVE_MINUTES_OPTIONS,
+  canUseSaveFolder,
+  openSaveFolder,
+  readAutoSaveEnabled,
+  readAutoSaveMinutes,
+  saveAllSnapshot,
+  writeAutoSaveEnabled,
+  writeAutoSaveMinutes,
+} from '@/lib/save-all'
+import { notifyAutoSaveSettingsChanged } from '@/lib/use-auto-save'
 
 interface SettingsDialogProps {
   open: boolean
@@ -130,6 +143,7 @@ export function SettingsDialog({
     handleExportZip,
     handleImportClick,
     handleOcavImportClick,
+    handleLatestRestore,
     dialog: importExportDialog,
   } = useImportExport()
 
@@ -140,6 +154,10 @@ export function SettingsDialog({
       .catch(() => toast.error('复制失败，请手动选择'))
   }
   const [tab, setTab] = useState(defaultTab)
+
+  const [autoSaveEnabled, setAutoSaveEnabled] = useState(() => readAutoSaveEnabled())
+  const [autoSaveMinutes, setAutoSaveMinutes] = useState(() => readAutoSaveMinutes())
+  const saveFolderAvailable = canUseSaveFolder()
 
   const [blurEnabled, setBlurEnabled] = useState(() => {
     if (typeof window === "undefined") return false
@@ -161,6 +179,37 @@ export function SettingsDialog({
       }).catch(() => {})
     } catch {}
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const toggleAutoSave = (): void => {
+    const next = !autoSaveEnabled
+    setAutoSaveEnabled(next)
+    writeAutoSaveEnabled(next)
+    notifyAutoSaveSettingsChanged()
+    if (next) {
+      void saveAllSnapshot('auto')
+        .then(() => toast.success('自动保存已开启，并已保存一份'))
+        .catch((error) => {
+          console.error('[settings] initial auto save failed:', error)
+          toast.error('自动保存已开启，但首次保存失败')
+        })
+    }
+  }
+
+  const changeAutoSaveMinutes = (minutes: number): void => {
+    setAutoSaveMinutes(minutes)
+    writeAutoSaveMinutes(minutes)
+    notifyAutoSaveSettingsChanged()
+  }
+
+  const handleSaveAllNow = async (): Promise<void> => {
+    try {
+      await saveAllSnapshot('manual')
+      toast.success(saveFolderAvailable ? '已保存到 saves 文件夹' : '备份已生成，请选择保存位置')
+    } catch (error) {
+      console.error('[settings] save all failed:', error)
+      toast.error('保存失败，请重试')
+    }
+  }
 
   const handleBlurToggle = () => {
     if (toggleDisabled) return
@@ -307,6 +356,79 @@ export function SettingsDialog({
                 <p className="text-sm text-ink-muted">
                   所有条目、关系、标签与地图种子都保存在本机。导出文件可用于手动迁移或备份，不会上传任何内容。
                 </p>
+
+                <div className="rounded-xl border border-line bg-paper-card/40 p-3">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-start gap-2">
+                      <FolderOpen size={16} strokeWidth={2} className="mt-0.5 shrink-0 text-ink-muted" />
+                      <div>
+                        <p className="text-sm text-ink">保存所有 / 自动保存</p>
+                        <p className="mt-0.5 text-[11px] leading-5 text-ink-faint">
+                          全量 ZIP 会放进独立的 saves 文件夹，闪退后可从那里恢复。
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      role="switch"
+                      aria-checked={autoSaveEnabled}
+                      disabled={!saveFolderAvailable}
+                      onClick={toggleAutoSave}
+                      className={`${SWITCH_CLASSES.base} ${autoSaveEnabled ? SWITCH_CLASSES.on : SWITCH_CLASSES.off} ${
+                        saveFolderAvailable ? '' : 'opacity-40 cursor-not-allowed'
+                      }`}
+                      title={saveFolderAvailable ? '自动保存' : '当前环境不支持固定 save 文件夹'}
+                    >
+                      <span
+                        className={`${SWITCH_DOT} ${
+                          autoSaveEnabled ? 'translate-x-[18px] bg-paper' : 'translate-x-[2px]'
+                        }`}
+                      />
+                    </button>
+                  </div>
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <span className="text-xs text-ink-muted">自动保存间隔</span>
+                    <select
+                      value={autoSaveMinutes}
+                      disabled={!saveFolderAvailable}
+                      onChange={(event) => changeAutoSaveMinutes(Number(event.target.value))}
+                      className="h-8 rounded border border-line bg-paper-card px-2 text-xs text-ink focus:border-line-hover focus:outline-none disabled:opacity-40"
+                    >
+                      {AUTO_SAVE_MINUTES_OPTIONS.map((minutes) => (
+                        <option key={minutes} value={minutes}>
+                          {minutes} 分钟
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      onClick={() => void handleSaveAllNow()}
+                      className="touch-feedback flex h-8 items-center gap-1.5 rounded border border-line px-2.5 text-xs text-ink-muted transition-colors hover:border-line-hover hover:text-ink"
+                    >
+                      <Save size={13} strokeWidth={2} />
+                      立即保存
+                    </button>
+                    <button
+                      onClick={() => void handleLatestRestore()}
+                      className="touch-feedback flex h-8 items-center gap-1.5 rounded border border-line px-2.5 text-xs text-ink-muted transition-colors hover:border-line-hover hover:text-ink"
+                    >
+                      <FolderOpen size={13} strokeWidth={2} />
+                      恢复最新保存
+                    </button>
+                    {saveFolderAvailable ? (
+                      <button
+                        onClick={() => openSaveFolder()}
+                        className="touch-feedback flex h-8 items-center gap-1.5 rounded border border-line px-2.5 text-xs text-ink-muted transition-colors hover:border-line-hover hover:text-ink"
+                      >
+                        <FolderOpen size={13} strokeWidth={2} />
+                        打开 saves
+                      </button>
+                    ) : null}
+                  </div>
+                  <p className="mt-2 text-[10px] leading-4 text-ink-faint">
+                    手动保存文件名以 oc-save-all- 开头，自动保存以 oc-auto-save- 开头；最多保留最近 30 份。
+                    闪退后直接点「恢复最新保存」，会自动读取 saves 里最新的 ZIP。
+                  </p>
+                </div>
+
                 <div className="flex flex-col gap-3">
                   <button
                     onClick={handleOcavImportClick}

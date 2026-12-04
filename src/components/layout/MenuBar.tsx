@@ -3,7 +3,7 @@
 import { useState, useCallback, useEffect, useRef, useMemo } from 'react'
 import { tauriReadClipboard } from '@/lib/tauri-clipboard'
 import { createPortal } from 'react-dom'
-import { Search, Users, Calendar, Flag, BookOpen, Minus, Maximize2, Minimize2, X, Check } from 'lucide-react'
+import { Search, Users, Calendar, Flag, BookOpen, Minus, Maximize2, Minimize2, X, Check, Save, FolderOpen } from 'lucide-react'
 import { searchAllEntitiesFlat } from '@/lib/reference-registry'
 import { useEntityNavigate } from '@/components/layout/EntityNavigateContext'
 import { useSettingsTrigger } from '@/components/layout/SettingsTriggerContext'
@@ -28,6 +28,7 @@ import { Avatar } from '@/components/shared/Avatar'
 import { AppConfirm } from '@/components/shared/AppConfirm'
 import { WorldSwitcher } from '@/features/worlds/components/WorldSwitcher'
 import { getImageUrl } from '@/lib/image-service'
+import { canUseSaveFolder, saveAllSnapshot } from '@/lib/save-all'
 import {
   getWindowHost,
   performWindowAction,
@@ -60,11 +61,23 @@ export function MenuBar() {
   const { navigateToEntity } = useEntityNavigate()
   const { settings, updateSetting } = useSettings()
   const { openSettings } = useSettingsTrigger()
-  const { handleExport, handleExportZip, handleImportClick, dialog: importExportDialog } = useImportExport()
+  const { handleExport, handleExportZip, handleImportClick, handleLatestRestore, dialog: importExportDialog } = useImportExport()
   const { activeEditor } = useActiveEditor()
 
   const [redoConfirmOpen, setRedoConfirmOpen] = useState(false)
   const redoTargetRef = useRef<typeof activeEditor>(null)
+
+  const handleSaveAll = useCallback(async () => {
+    try {
+      await saveAllSnapshot('manual')
+      toast.success(
+        canUseSaveFolder() ? '所有数据已保存到 saves 文件夹' : '备份已生成，请选择保存位置',
+      )
+    } catch (error) {
+      console.error('[save-all] failed:', error)
+      toast.error('保存所有失败，请重试')
+    }
+  }, [])
 
   const handleUndo = useCallback(() => {
     activeEditor?.chain().focus().undo().run()
@@ -482,6 +495,26 @@ export function MenuBar() {
         </div>
       </div>
 
+      <div className="ml-auto flex items-center gap-2" data-no-drag>
+        <button
+          data-no-drag
+          onClick={() => void handleSaveAll()}
+          className="flex h-7 items-center gap-1 rounded border border-line px-2 text-[10px] text-ink-muted transition-colors hover:border-line-hover hover:text-ink"
+          title="保存所有数据到 saves 文件夹"
+        >
+          <Save size={12} strokeWidth={2} />
+          <span className="max-sm:hidden">保存所有</span>
+        </button>
+        <button
+          data-no-drag
+          onClick={() => void handleLatestRestore()}
+          className="flex h-7 items-center gap-1 rounded border border-line px-2 text-[10px] text-ink-muted transition-colors hover:border-line-hover hover:text-ink"
+          title="恢复 saves 文件夹里最新的备份"
+        >
+          <FolderOpen size={12} strokeWidth={2} />
+          <span className="max-sm:hidden">恢复</span>
+        </button>
+
       {windowHost !== 'browser' ? (
         <div className="flex items-center gap-0" data-no-drag>
           <button
@@ -513,6 +546,7 @@ export function MenuBar() {
           </button>
         </div>
       ) : null}
+      </div>
     </nav>
       <AppConfirm
         open={redoConfirmOpen}

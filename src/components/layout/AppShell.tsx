@@ -22,6 +22,7 @@ import { migratePresetEntriesToCharacters } from "@/features/characters/preset-m
 import { useSettings } from "@/lib/settings"
 import { useKeyboard } from "@/lib/KeyboardContext"
 import { useBackButton } from "@/lib/useBackButton"
+import { useAutoSave } from "@/lib/use-auto-save"
 import { getChromiumVersion, isBelowTargetVersion, isHarmonyOS, getHarmonyOSVersion, isSafeAreaEnvAvailable, estimateSafeAreaInsets, getSafeAreaBottomCorrection, isMobilePlatform } from "@/lib/browser-compat"
 
 function TrashOverlayRenderer() {
@@ -56,6 +57,7 @@ function AppShellChrome({ settings, children }: { settings: ReturnType<typeof us
 
 export function AppShell({ children }: { children: ReactNode }) {
   const { settings } = useSettings()
+  useAutoSave()
   const { ready: worldsReady, worlds, activeWorld, error: worldsError, refresh: refreshWorlds } = useWorlds()
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [settingsTab, setSettingsTab] = useState("general")
