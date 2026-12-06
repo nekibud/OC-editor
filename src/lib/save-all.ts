@@ -129,6 +129,13 @@ export function openSaveFolder(): boolean {
   return true
 }
 
+export function openDataFolder(): boolean {
+  const webview = bridge()
+  if (!webview) return false
+  webview.postMessage({ type: 'oc-save', action: 'open-data' })
+  return true
+}
+
 export function canUseSaveFolder(): boolean {
   return getWindowHost() === 'webview2'
 }

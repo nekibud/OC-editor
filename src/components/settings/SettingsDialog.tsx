@@ -35,6 +35,7 @@ import packageJson from "../../../package.json"
 import {
   AUTO_SAVE_MINUTES_OPTIONS,
   canUseSaveFolder,
+  openDataFolder,
   openSaveFolder,
   readAutoSaveEnabled,
   readAutoSaveMinutes,
@@ -414,13 +415,22 @@ export function SettingsDialog({
                       恢复最新保存
                     </button>
                     {saveFolderAvailable ? (
-                      <button
-                        onClick={() => openSaveFolder()}
-                        className="touch-feedback flex h-8 items-center gap-1.5 rounded border border-line px-2.5 text-xs text-ink-muted transition-colors hover:border-line-hover hover:text-ink"
-                      >
-                        <FolderOpen size={13} strokeWidth={2} />
-                        打开 saves
-                      </button>
+                      <>
+                        <button
+                          onClick={() => openSaveFolder()}
+                          className="touch-feedback flex h-8 items-center gap-1.5 rounded border border-line px-2.5 text-xs text-ink-muted transition-colors hover:border-line-hover hover:text-ink"
+                        >
+                          <FolderOpen size={13} strokeWidth={2} />
+                          打开 saves
+                        </button>
+                        <button
+                          onClick={() => openDataFolder()}
+                          className="touch-feedback flex h-8 items-center gap-1.5 rounded border border-line px-2.5 text-xs text-ink-muted transition-colors hover:border-line-hover hover:text-ink"
+                        >
+                          <FolderOpen size={13} strokeWidth={2} />
+                          打开软件目录
+                        </button>
+                      </>
                     ) : null}
                   </div>
                   <p className="mt-2 text-[10px] leading-4 text-ink-faint">

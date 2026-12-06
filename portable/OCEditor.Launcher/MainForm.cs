@@ -694,6 +694,26 @@ internal sealed class MainForm : Form
         }
     }
 
+    private void OpenDataFolder()
+    {
+        try
+        {
+            var saves = SaveFolderPath();
+            var folder = Path.GetDirectoryName(saves) ?? saves;
+            Directory.CreateDirectory(folder);
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = "explorer.exe",
+                Arguments = $"\"{folder}\"",
+                UseShellExecute = true,
+            });
+        }
+        catch (Exception error)
+        {
+            LauncherLog.Write($"open data folder failed: {error.Message}");
+        }
+    }
+
     private void PostSaveResult(bool ok, string name, string? path, string? error)
     {
         try
@@ -918,6 +938,10 @@ internal sealed class MainForm : Form
                 else if (action == "open")
                 {
                     OpenSaveFolder();
+                }
+                else if (action == "open-data")
+                {
+                    OpenDataFolder();
                 }
                 else if (action == "latest")
                 {
