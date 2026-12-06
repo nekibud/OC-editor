@@ -103,7 +103,9 @@ export async function exportAllData(): Promise<ExportPayload> {
   }
 }
 
-export async function exportAllDataZip(options?: { fileName?: string }): Promise<{ name: string; size: number }> {
+export async function buildAllDataZip(options?: {
+  fileName?: string
+}): Promise<{ blob: Blob; name: string }> {
   const data = await exportAllData()
   const date = new Date().toISOString().slice(0, 10)
   const manifest = {
@@ -146,6 +148,13 @@ export async function exportAllDataZip(options?: { fileName?: string }): Promise
     { name: 'README.txt', data: readme },
   ])
   const name = options?.fileName ?? `oc-editor-backup-${date}.zip`
+  return { blob, name }
+}
+
+export async function exportAllDataZip(options?: {
+  fileName?: string
+}): Promise<{ name: string; size: number }> {
+  const { blob, name } = await buildAllDataZip(options)
   downloadBlob(blob, name)
   return { name, size: blob.size }
 }

@@ -33,6 +33,15 @@ internal sealed class MainForm : Form
     private const int ERROR_INSUFFICIENT_BUFFER = 122;
 
     private string? _userDataFolder;
+    private readonly Dictionary<string, SaveTransfer> _saveTransfers = new();
+
+    private sealed class SaveTransfer
+    {
+        public required FileStream Stream { get; init; }
+        public required string TempPath { get; init; }
+        public required string FinalPath { get; init; }
+        public required string Name { get; init; }
+    }
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
     private static extern int GetCurrentPackageFamilyName(ref int packageFamilyNameLength, StringBuilder? packageFamilyName);
@@ -770,6 +779,116 @@ internal sealed class MainForm : Form
         }
     }
 
+    private static string? StringProperty(JsonElement root, string name)
+    {
+        return root.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
+            ? value.GetString()
+            : null;
+    }
+
+    private void BeginSaveTransfer(JsonElement root)
+    {
+        var requestId = StringProperty(root, "requestId");
+        var name = StringProperty(root, "name");
+        if (string.IsNullOrWhiteSpace(requestId) || string.IsNullOrWhiteSpace(name))
+        {
+            PostSaveResult(false, name ?? "unknown", null, "保存请求缺少文件名");
+            return;
+        }
+        if (Path.GetFileName(name) != name ||
+            !(name.StartsWith("oc-auto-save-", StringComparison.OrdinalIgnoreCase) ||
+              name.StartsWith("oc-save-all-", StringComparison.OrdinalIgnoreCase)) ||
+            !name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+        {
+            PostSaveResult(false, name, null, "保存文件名无效");
+            return;
+        }
+        try
+        {
+            var folder = SaveFolderPath();
+            Directory.CreateDirectory(folder);
+            var finalPath = Path.Combine(folder, name);
+            var tempPath = finalPath + ".part";
+            try { File.Delete(tempPath); } catch { }
+            var stream = new FileStream(
+                tempPath,
+                FileMode.Create,
+                FileAccess.Write,
+                FileShare.None,
+                64 * 1024,
+                FileOptions.SequentialScan);
+            _saveTransfers[requestId] = new SaveTransfer
+            {
+                Stream = stream,
+                TempPath = tempPath,
+                FinalPath = finalPath,
+                Name = name,
+            };
+            LauncherLog.Write($"direct save started: {name}");
+        }
+        catch (Exception error)
+        {
+            PostSaveResult(false, name, null, error.Message);
+            LauncherLog.Write($"direct save begin failed: {error.Message}");
+        }
+    }
+
+    private void WriteSaveChunk(JsonElement root)
+    {
+        var requestId = StringProperty(root, "requestId");
+        var data = StringProperty(root, "data");
+        if (requestId is null || data is null || !_saveTransfers.TryGetValue(requestId, out var transfer))
+        {
+            PostSaveResult(false, "unknown", null, "保存会话不存在或已中断");
+            return;
+        }
+        try
+        {
+            var bytes = Convert.FromBase64String(data);
+            transfer.Stream.Write(bytes, 0, bytes.Length);
+        }
+        catch (Exception error)
+        {
+            AbortSaveTransfer(requestId, error.Message);
+        }
+    }
+
+    private void EndSaveTransfer(JsonElement root)
+    {
+        var requestId = StringProperty(root, "requestId");
+        if (requestId is null || !_saveTransfers.TryGetValue(requestId, out var transfer))
+        {
+            PostSaveResult(false, "unknown", null, "保存会话不存在");
+            return;
+        }
+        _saveTransfers.Remove(requestId);
+        try
+        {
+            transfer.Stream.Flush(flushToDisk: true);
+            transfer.Stream.Dispose();
+            File.Move(transfer.TempPath, transfer.FinalPath, overwrite: true);
+            PruneSaveFolder();
+            PostSaveResult(true, transfer.Name, transfer.FinalPath, null);
+            LauncherLog.Write($"direct save completed: {transfer.FinalPath}");
+        }
+        catch (Exception error)
+        {
+            try { transfer.Stream.Dispose(); } catch { }
+            try { File.Delete(transfer.TempPath); } catch { }
+            PostSaveResult(false, transfer.Name, null, error.Message);
+            LauncherLog.Write($"direct save end failed: {error.Message}");
+        }
+    }
+
+    private void AbortSaveTransfer(string requestId, string errorMessage)
+    {
+        if (!_saveTransfers.Remove(requestId, out var transfer)) return;
+        try { transfer.Stream.Dispose(); } catch { }
+        try { File.Delete(transfer.TempPath); } catch { }
+        PostSaveResult(false, transfer.Name, null, errorMessage);
+        LauncherLog.Write($"direct save aborted: {errorMessage}");
+    }
+
     private void HandleWindowMessage(string json)
     {
         try
@@ -784,7 +903,19 @@ internal sealed class MainForm : Form
             if (type.GetString() == "oc-save")
             {
                 var action = actionElement.GetString();
-                if (action == "open")
+                if (action == "begin")
+                {
+                    BeginSaveTransfer(root);
+                }
+                else if (action == "chunk")
+                {
+                    WriteSaveChunk(root);
+                }
+                else if (action == "end")
+                {
+                    EndSaveTransfer(root);
+                }
+                else if (action == "open")
                 {
                     OpenSaveFolder();
                 }

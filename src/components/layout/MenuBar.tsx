@@ -75,7 +75,7 @@ export function MenuBar() {
       )
     } catch (error) {
       console.error('[save-all] failed:', error)
-      toast.error('保存所有失败，请重试')
+      toast.error(`保存失败：${error instanceof Error ? error.message : '请检查 saves 文件夹'}`)
     }
   }, [])
 

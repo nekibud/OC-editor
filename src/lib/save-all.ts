@@ -1,6 +1,7 @@
 'use client'
 
-import { exportAllDataZip } from '@/lib/export'
+import { buildAllDataZip } from '@/lib/export'
+import { downloadBlob } from '@/lib/zip'
 import { getWindowHost } from '@/lib/window-chrome'
 
 export type SaveAllKind = 'manual' | 'auto'
@@ -9,6 +10,8 @@ export const AUTO_SAVE_ENABLED_KEY = 'oc-auto-save-enabled'
 export const AUTO_SAVE_MINUTES_KEY = 'oc-auto-save-minutes'
 export const AUTO_SAVE_DEFAULT_MINUTES = 10
 export const AUTO_SAVE_MINUTES_OPTIONS = [5, 10, 15, 30, 60] as const
+
+const CHUNK_SIZE = 256 * 1024
 
 interface WebView2Bridge {
   postMessage: (message: unknown) => void
@@ -57,18 +60,66 @@ function waitForSaveResult(name: string): Promise<void> {
   })
 }
 
+function toBase64(bytes: Uint8Array): string {
+  let binary = ''
+  const block = 0x8000
+  for (let offset = 0; offset < bytes.length; offset += block) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + block))
+  }
+  return btoa(binary)
+}
+
+/**
+ * 不经过浏览器下载接口，直接把 ZIP 分块交给 WebView2 宿主写入 saves。
+ * 这在 MSIX 包内也能工作，不依赖 DownloadStarting 的路径权限。
+ */
+async function sendNativeSnapshot(name: string, blob: Blob): Promise<void> {
+  const webview = bridge()
+  if (!webview) throw new Error('当前环境不支持直接写入 saves')
+  const requestId =
+    typeof crypto !== 'undefined' && 'randomUUID' in crypto
+      ? crypto.randomUUID()
+      : `${Date.now()}-${Math.random().toString(16).slice(2)}`
+  const bytes = new Uint8Array(await blob.arrayBuffer())
+  webview.postMessage({
+    type: 'oc-save',
+    action: 'begin',
+    requestId,
+    name,
+    size: bytes.byteLength,
+  })
+  for (let offset = 0; offset < bytes.byteLength; offset += CHUNK_SIZE) {
+    const chunk = bytes.subarray(offset, Math.min(offset + CHUNK_SIZE, bytes.byteLength))
+    webview.postMessage({
+      type: 'oc-save',
+      action: 'chunk',
+      requestId,
+      data: toBase64(chunk),
+    })
+    // 让出事件循环，避免 12MB+ 的快照连续阻塞编辑界面。
+    if ((offset / CHUNK_SIZE) % 8 === 7) {
+      await new Promise<void>((resolve) => window.setTimeout(resolve, 0))
+    }
+  }
+  webview.postMessage({ type: 'oc-save', action: 'end', requestId })
+}
+
 /**
  * 全量导出采用和“导出 ZIP 备份”相同的数据源，包含角色、国家、事件、
  * 词条、小说、时期、自定义分类、地图与嵌入图片。
- * WebView2 壳会把以 oc-auto-save-/oc-save-all- 开头的下载直接放进 saves 文件夹。
- * 只有宿主确认文件已完整落盘，这里才会 resolve。
+ * WebView2 壳直接写入 saves；只有宿主确认文件已完整落盘，这里才会 resolve。
  */
 export async function saveAllSnapshot(kind: SaveAllKind): Promise<{ name: string; size: number }> {
   const name = saveAllFileName(kind)
-  const completion = canUseSaveFolder() ? waitForSaveResult(name) : null
-  const result = await exportAllDataZip({ fileName: name })
-  if (completion) await completion
-  return result
+  const { blob } = await buildAllDataZip({ fileName: name })
+  if (canUseSaveFolder()) {
+    const completion = waitForSaveResult(name)
+    await sendNativeSnapshot(name, blob)
+    await completion
+  } else {
+    downloadBlob(blob, name)
+  }
+  return { name, size: blob.size }
 }
 
 export function openSaveFolder(): boolean {

@@ -190,7 +190,7 @@ export function SettingsDialog({
         .then(() => toast.success('自动保存已开启，并已保存一份'))
         .catch((error) => {
           console.error('[settings] initial auto save failed:', error)
-          toast.error('自动保存已开启，但首次保存失败')
+          toast.error(`保存失败：${error instanceof Error ? error.message : '请检查 saves 文件夹'}`)
         })
     }
   }
@@ -207,7 +207,7 @@ export function SettingsDialog({
       toast.success(saveFolderAvailable ? '已保存到 saves 文件夹' : '备份已生成，请选择保存位置')
     } catch (error) {
       console.error('[settings] save all failed:', error)
-      toast.error('保存失败，请重试')
+      toast.error(`保存失败：${error instanceof Error ? error.message : '请检查 saves 文件夹'}`)
     }
   }
 
