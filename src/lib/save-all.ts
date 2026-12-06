@@ -31,7 +31,9 @@ function stamp(): string {
 }
 
 export function saveAllFileName(kind: SaveAllKind): string {
-  return `${kind === 'auto' ? 'oc-auto-save' : 'oc-save-all'}-${stamp()}.zip`
+  // 同一毫秒内连续点击“保存所有”时，随机后缀避免两次写入同一个 .part。
+  const unique = Math.random().toString(16).slice(2, 6)
+  return `${kind === 'auto' ? 'oc-auto-save' : 'oc-save-all'}-${stamp()}-${unique}.zip`
 }
 
 function waitForSaveResult(name: string): Promise<void> {

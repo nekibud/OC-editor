@@ -463,12 +463,20 @@ internal sealed class MainForm : Form
             core.Settings.IsStatusBarEnabled = false;
             core.Settings.IsPasswordAutosaveEnabled = false;
             core.Settings.IsGeneralAutofillEnabled = false;
-            var savesFolder = SaveFolderPath();
-            Directory.CreateDirectory(savesFolder);
-            core.SetVirtualHostNameToFolderMapping(
-                "saves.local",
-                savesFolder,
-                CoreWebView2HostResourceAccessKind.Allow);
+            try
+            {
+                var savesFolder = SaveFolderPath();
+                Directory.CreateDirectory(savesFolder);
+                core.SetVirtualHostNameToFolderMapping(
+                    "saves.local",
+                    savesFolder,
+                    CoreWebView2HostResourceAccessKind.Allow);
+            }
+            catch (Exception error)
+            {
+                // saves 路径不可用时仍要允许应用进入；保存/恢复会给出明确错误。
+                LauncherLog.Write($"saves folder mapping skipped: {error.Message}");
+            }
 
             core.Settings.IsWebMessageEnabled = true;
 
