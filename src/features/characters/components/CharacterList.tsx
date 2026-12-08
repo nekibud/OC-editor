@@ -609,9 +609,15 @@ export function CharacterList({
 
   const reorderCharacter = useCallback((fromId: number, toId: number) => {
     setManualOrder((current) => {
-      const ids = current.length > 0
-        ? [...current]
-        : kindCharacters.map((character) => character.id as number)
+      // 手动顺序里可能缺少后来新建/导入的角色，或残留已删除角色的 id。
+      // 先按当前列表补齐，否则 fromId/toId 找不到时拖拽会被直接忽略。
+      const allIds = kindCharacters.map((character) => character.id as number)
+      const otherIds = current.filter((id) => !allIds.includes(id))
+      const ids = current.filter((id) => allIds.includes(id))
+      for (const id of allIds) {
+        if (!ids.includes(id)) ids.push(id)
+      }
+      ids.push(...otherIds)
       const fromIndex = ids.indexOf(fromId)
       const toIndex = ids.indexOf(toId)
       if (fromIndex < 0 || toIndex < 0) return current
