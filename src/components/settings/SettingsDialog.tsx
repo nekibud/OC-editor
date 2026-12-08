@@ -40,6 +40,7 @@ import {
   readAutoSaveEnabled,
   readAutoSaveMinutes,
   saveAllSnapshot,
+  saveAllSnapshotAs,
   writeAutoSaveEnabled,
   writeAutoSaveMinutes,
 } from '@/lib/save-all'
@@ -205,10 +206,20 @@ export function SettingsDialog({
   const handleSaveAllNow = async (): Promise<void> => {
     try {
       await saveAllSnapshot('manual')
-      toast.success(saveFolderAvailable ? '已保存到 saves 文件夹' : '备份已生成，请选择保存位置')
+      toast.success(saveFolderAvailable ? '已保存到 saves 文件夹' : '备份已生成，请选择保存位置', { duration: 8000 })
     } catch (error) {
       console.error('[settings] save all failed:', error)
       toast.error(`保存失败：${error instanceof Error ? error.message : '请检查 saves 文件夹'}`)
+    }
+  }
+
+  const handleSaveAllAs = async (): Promise<void> => {
+    try {
+      await saveAllSnapshotAs()
+      toast.success('备份已保存到选择的位置', { duration: 8000 })
+    } catch (error) {
+      console.error('[settings] save as failed:', error)
+      toast.error(`另存为失败：${error instanceof Error ? error.message : '请重试'}`)
     }
   }
 
@@ -406,6 +417,13 @@ export function SettingsDialog({
                     >
                       <Save size={13} strokeWidth={2} />
                       立即保存
+                    </button>
+                    <button
+                      onClick={() => void handleSaveAllAs()}
+                      className="touch-feedback flex h-8 items-center gap-1.5 rounded border border-line px-2.5 text-xs text-ink-muted transition-colors hover:border-line-hover hover:text-ink"
+                    >
+                      <Save size={13} strokeWidth={2} />
+                      另存为…
                     </button>
                     <button
                       onClick={() => void handleLatestRestore()}

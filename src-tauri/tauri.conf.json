@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "OC editor",
-  "version": "0.22.30",
+  "version": "0.22.31",
   "identifier": "com.oceditor.app",
   "build": {
     "frontendDist": "../out",

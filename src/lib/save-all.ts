@@ -3,6 +3,7 @@
 import { buildAllDataZip } from '@/lib/export'
 import { downloadBlob } from '@/lib/zip'
 import { getWindowHost } from '@/lib/window-chrome'
+import { reportSaveStatus } from '@/lib/save-status'
 
 export type SaveAllKind = 'manual' | 'auto'
 
@@ -75,7 +76,12 @@ function toBase64(bytes: Uint8Array): string {
  * 不经过浏览器下载接口，直接把 ZIP 分块交给 WebView2 宿主写入 saves。
  * 这在 MSIX 包内也能工作，不依赖 DownloadStarting 的路径权限。
  */
-async function sendNativeSnapshot(name: string, blob: Blob): Promise<void> {
+async function sendNativeSnapshot(
+  name: string,
+  blob: Blob,
+  target: 'saves' | 'dialog',
+  onProgress?: (ratio: number) => void,
+): Promise<void> {
   const webview = bridge()
   if (!webview) throw new Error('当前环境不支持直接写入 saves')
   const requestId =
@@ -89,6 +95,7 @@ async function sendNativeSnapshot(name: string, blob: Blob): Promise<void> {
     requestId,
     name,
     size: bytes.byteLength,
+    target,
   })
   for (let offset = 0; offset < bytes.byteLength; offset += CHUNK_SIZE) {
     const chunk = bytes.subarray(offset, Math.min(offset + CHUNK_SIZE, bytes.byteLength))
@@ -99,10 +106,12 @@ async function sendNativeSnapshot(name: string, blob: Blob): Promise<void> {
       data: toBase64(chunk),
     })
     // 让出事件循环，避免 12MB+ 的快照连续阻塞编辑界面。
+    onProgress?.(Math.min(1, (offset + chunk.byteLength) / bytes.byteLength))
     if ((offset / CHUNK_SIZE) % 8 === 7) {
       await new Promise<void>((resolve) => window.setTimeout(resolve, 0))
     }
   }
+  onProgress?.(1)
   webview.postMessage({ type: 'oc-save', action: 'end', requestId })
 }
 
@@ -111,17 +120,65 @@ async function sendNativeSnapshot(name: string, blob: Blob): Promise<void> {
  * 词条、小说、时期、自定义分类、地图与嵌入图片。
  * WebView2 壳直接写入 saves；只有宿主确认文件已完整落盘，这里才会 resolve。
  */
-export async function saveAllSnapshot(kind: SaveAllKind): Promise<{ name: string; size: number }> {
+async function writeSnapshot(
+  name: string,
+  blob: Blob,
+  target: 'saves' | 'dialog',
+): Promise<void> {
+  const completion = waitForSaveResult(name)
+  await sendNativeSnapshot(name, blob, target, (ratio) => {
+    reportSaveStatus({ phase: 'writing', progress: 0.2 + ratio * 0.75 })
+  })
+  await completion
+}
+
+export async function saveAllSnapshot(
+  kind: SaveAllKind,
+  options?: { target?: 'saves' | 'dialog' },
+): Promise<{ name: string; size: number }> {
   const name = saveAllFileName(kind)
-  const { blob } = await buildAllDataZip({ fileName: name })
-  if (canUseSaveFolder()) {
-    const completion = waitForSaveResult(name)
-    await sendNativeSnapshot(name, blob)
-    await completion
-  } else {
-    downloadBlob(blob, name)
+  reportSaveStatus({ phase: 'building', kind, progress: 0.05, name, message: '' })
+  try {
+    const { blob } = await buildAllDataZip({ fileName: name })
+    reportSaveStatus({ phase: 'writing', kind, progress: 0.2, name, size: blob.size })
+    if (canUseSaveFolder()) {
+      if (options?.target === 'dialog') {
+        await writeSnapshot(name, blob, 'dialog')
+      } else {
+        try {
+          await writeSnapshot(name, blob, 'saves')
+        } catch (error) {
+          // 手动保存失败时给用户一个选择目录的兜底；自动保存不能弹窗。
+          if (kind !== 'manual') throw error
+          await writeSnapshot(name, blob, 'dialog')
+        }
+      }
+    } else {
+      downloadBlob(blob, name)
+    }
+    reportSaveStatus({
+      phase: 'success',
+      kind,
+      progress: 1,
+      name,
+      size: blob.size,
+      message: '',
+    })
+    return { name, size: blob.size }
+  } catch (error) {
+    reportSaveStatus({
+      phase: 'error',
+      kind,
+      progress: 0,
+      name,
+      message: error instanceof Error ? error.message : '保存失败',
+    })
+    throw error
   }
-  return { name, size: blob.size }
+}
+
+export function saveAllSnapshotAs(): Promise<{ name: string; size: number }> {
+  return saveAllSnapshot('manual', { target: 'dialog' })
 }
 
 export function openSaveFolder(): boolean {

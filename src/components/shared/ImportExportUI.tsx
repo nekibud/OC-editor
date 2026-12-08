@@ -71,10 +71,10 @@ export function useImportExport() {
     if (exporting) return
     setExporting(true)
     try {
-      const result = await exportAllDataZip()
-      toast.success(`ZIP 备份已导出：${result.name}`)
-    } catch {
-      toast.error('导出 ZIP 失败')
+      const result = await saveAllSnapshot('manual')
+      toast.success(`ZIP 备份已保存：${result.name}`)
+    } catch (error) {
+      toast.error(`导出 ZIP 失败：${error instanceof Error ? error.message : '请检查 saves 文件夹'}`)
     } finally {
       setExporting(false)
     }

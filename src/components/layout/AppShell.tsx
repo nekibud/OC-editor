@@ -9,6 +9,7 @@ import { MobileTabBar } from "@/components/layout/MobileTabBar"
 import { Toaster } from "@/components/shared/toaster"
 import { GlobalContextMenu } from "@/components/shared/GlobalContextMenu"
 import { MobileTextSelectionBar } from "@/components/shared/MobileTextSelectionBar"
+import { SaveStatusIndicator } from "@/components/shared/SaveStatusIndicator"
 import { SettingsDialog } from "@/components/settings/SettingsDialog"
 import { SettingsTriggerContext } from "@/components/layout/SettingsTriggerContext"
 import { EditorProvider, useEditor } from "@/components/layout/EditorContext"
@@ -50,6 +51,7 @@ function AppShellChrome({ settings, children }: { settings: ReturnType<typeof us
         </main>
       </div>
       <StatusBar />
+      <SaveStatusIndicator />
       {!hideTabBar && <MobileTabBar />}
     </>
   )

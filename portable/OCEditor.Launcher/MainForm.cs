@@ -833,9 +833,32 @@ internal sealed class MainForm : Form
         }
         try
         {
-            var folder = SaveFolderPath();
-            Directory.CreateDirectory(folder);
-            var finalPath = Path.Combine(folder, name);
+            var target = StringProperty(root, "target");
+            string finalPath;
+            if (string.Equals(target, "dialog", StringComparison.OrdinalIgnoreCase))
+            {
+                using var dialog = new SaveFileDialog
+                {
+                    Title = "导出 OC editor 备份",
+                    FileName = name,
+                    Filter = "OC editor ZIP 备份 (*.zip)|*.zip|所有文件 (*.*)|*.*",
+                    InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
+                    AddExtension = true,
+                    OverwritePrompt = true,
+                };
+                if (dialog.ShowDialog() != DialogResult.OK)
+                {
+                    PostSaveResult(false, name, null, "用户取消了保存");
+                    return;
+                }
+                finalPath = dialog.FileName;
+            }
+            else
+            {
+                var folder = SaveFolderPath();
+                Directory.CreateDirectory(folder);
+                finalPath = Path.Combine(folder, name);
+            }
             var tempPath = finalPath + ".part";
             try { File.Delete(tempPath); } catch { }
             var stream = new FileStream(
