@@ -59,8 +59,18 @@ export async function exportAllData(): Promise<ExportPayload> {
     )
   const novels = await novelDb.novels.toArray()
 
+  // 世界地图的 imageBlob 是由 seed + params 生成的整张渲染缓存（常常数 MB），
+  // 可在导入后确定性重建；备份只保留缩略图、标注和手绘 paintBlob。
+  // 区域地图的 imageBlob 仍保留，因为它可能被叠放到世界地图上。
+  const mapsForExport = maps.map((map) => {
+    const params = map.params as { kind?: string } | undefined
+    if (params?.kind === 'world') {
+      return { ...map, imageBlob: undefined }
+    }
+    return map
+  })
   const mapsWithImages = await Promise.all(
-    maps.map(async (map) => ({
+    mapsForExport.map(async (map) => ({
       ...map,
       imageBlob: map.imageBlob ? await blobToDataUrl(map.imageBlob) : undefined,
       paintBlob: map.paintBlob ? await blobToDataUrl(map.paintBlob) : undefined,
