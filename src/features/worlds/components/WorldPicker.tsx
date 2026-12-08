@@ -2,8 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { createPortal } from 'react-dom'
-import { BookOpen, Check, Globe2, Pencil, Plus, Trash2, X } from 'lucide-react'
+import { BookOpen, Check, FolderOpen, Globe2, Pencil, Plus, Trash2, Upload, X } from 'lucide-react'
 import { AppConfirm } from '@/components/shared/AppConfirm'
+import { useImportExport } from '@/components/shared/ImportExportUI'
 import type { World } from '@/types'
 import { useWorlds } from '../hooks/useWorlds'
 import { countWorldContents, type WorldContentCounts } from '../services'
@@ -175,6 +176,11 @@ export function WorldPicker({ mode = 'gate', onClose }: WorldPickerProps) {
   const [deleting, setDeleting] = useState(false)
   const [pendingDelete, setPendingDelete] = useState<World | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const {
+    handleLatestRestore,
+    handleImportClick,
+    dialog: importExportDialog,
+  } = useImportExport()
 
   const worldIds = useMemo(
     () => worlds.map((world) => world.id).filter((id): id is number => id !== undefined),
@@ -259,6 +265,25 @@ export function WorldPicker({ mode = 'gate', onClose }: WorldPickerProps) {
           ) : null}
         </div>
 
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => void handleLatestRestore()}
+            className="flex h-8 items-center gap-1.5 rounded-lg border border-line px-2.5 text-xs text-ink-muted transition-colors hover:border-line-hover hover:text-ink"
+          >
+            <FolderOpen size={13} strokeWidth={2} />
+            恢复最新保存
+          </button>
+          <button
+            type="button"
+            onClick={handleImportClick}
+            className="flex h-8 items-center gap-1.5 rounded-lg border border-line px-2.5 text-xs text-ink-muted transition-colors hover:border-line-hover hover:text-ink"
+          >
+            <Upload size={13} strokeWidth={2} />
+            导入备份文件
+          </button>
+        </div>
+
         <div className="mt-4 max-h-[46vh] space-y-2 overflow-y-auto pr-1">
           {worlds.length === 0 ? (
             <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-line px-4 py-8 text-center">
@@ -328,6 +353,7 @@ export function WorldPicker({ mode = 'gate', onClose }: WorldPickerProps) {
           </div>
         </form>
       </div>
+      {importExportDialog}
     </div>
   )
 

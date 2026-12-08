@@ -1,6 +1,6 @@
 ﻿param(
     [string]$MakeAppx = "",
-    [string]$Version = "0.22.33",
+    [string]$Version = "0.22.34",
     [string]$Configuration = "Release"
 )
 
